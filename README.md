@@ -1,3 +1,98 @@
+# Specification Problem Book
+
+> **Project hypothesis:** A high-quality, navigable problem book can be generated mechanically from a sufficiently rich dataset.
+
+That hypothesis is no longer merely speculative. The repository now contains three complete, independently sourced problem books spanning university mathematics and science, executable Python programming, and GPU-kernel engineering. Together they demonstrate that the same basic architecture can preserve difficult source material, organize it into a useful reading surface, attach external knowledge, retain provenance, and produce a polished book at corpus scale.
+
+## What exists now
+
+| Edition | Source dataset | Result | Validation |
+|---|---|---:|---|
+| [Theorem Landscape Problem Book](examples/theoremqa_landscape_problem_book.pdf) | [TheoremQA](https://github.com/TIGER-AI-Lab/TheoremQA) | 800 problems across mathematics, physics, EECS, and finance | 800 question and 800 answer destinations; all 53 diagram uses retained; 183 available worked explanations recovered |
+| [Python Problem Book](examples/mbpp_python_problem_book.pdf) | [Google Research MBPP](https://github.com/google-research/google-research/tree/master/mbpp) | 427 hand-verified Python exercises | All 427 reference implementations passed all 1,324 supplied assertions |
+| [GPU Kernel Challenge Book](examples/kernelbench_cuda_challenge_book.pdf) | [Stanford KernelBench](https://github.com/ScalingIntelligence/KernelBench) | 250 PyTorch-to-CUDA optimization challenges | All 250 workloads parsed; all expose the required benchmark contract; 12,220 source lines preserved |
+
+These are generated artifacts, not mockups. Each PDF contains internal navigation, source identifiers, external references, and a clear account of what was and was not validated. The CUDA edition deliberately reports no timing claims because the build machine had no visible NVIDIA runtime.
+
+<p align="center">
+  <img src="docs/images/theoremqa-cover.png" width="30%" alt="Theorem Landscape Problem Book cover">
+  <img src="docs/images/mbpp-cover.png" width="30%" alt="Python Problem Book cover">
+  <img src="docs/images/kernelbench-cover.png" width="30%" alt="GPU Kernel Challenge Book cover">
+</p>
+
+<p align="center"><em>One visual system, three radically different bodies of knowledge.</em></p>
+
+## What the generated books look like
+
+| Scientific problems and references | Executable programming problems | Full GPU workload specifications |
+|---|---|---|
+| ![TheoremQA interior](docs/images/theoremqa-interior.png) | ![MBPP interior](docs/images/mbpp-interior.png) | ![KernelBench interior](docs/images/kernelbench-interior.png) |
+
+The interior is intentionally quiet. Topic structure, problem statements, tests, answers, code, source identity, and navigation receive visual priority. The books are meant to be used repeatedly rather than admired once.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Source dataset] --> B[Normalize records]
+    B --> C[Recover problems, answers, tests, diagrams, and source IDs]
+    C --> D[Build topic and concept landscape]
+    W[Wikipedia pages, redirects, and outlines] --> D
+    D --> E[Organize the reader edition]
+    E --> F[Render PDF with internal navigation]
+    F --> G[Validate structure, links, code, and sampled pages]
+```
+
+The implementation follows a few hard-won rules:
+
+1. **The source remains authoritative.** Original IDs, answers, programs, tests, diagrams, and filenames are retained. Editorial groupings never silently rewrite source claims.
+2. **Wikipedia is structural infrastructure.** Article titles, redirects, outlines, and relationships supply a reusable external concept landscape. They support navigation and coverage analysis without pretending to certify completeness.
+3. **Validation follows the medium.** Mathematical books check source coverage, links, diagrams, and rendering. Programming books execute supplied tests. CUDA books preserve exact workload contracts and reserve performance claims for named GPU hardware.
+4. **The book is a spatial interface.** Tables of contents, bookmarks, topic directories, answer links, return links, and external references let a reader jump directly to a weakness or curiosity.
+5. **Uncertainty stays visible.** Missing assets, unresolved article matches, source-only answers, heuristic groupings, and unavailable hardware are recorded rather than disguised.
+
+The reusable core is in [`src/pbg_minimal`](src/pbg_minimal). Dataset-specific, reproducible builders and validators are in [`scripts`](scripts). Machine-readable results are retained in [`validation`](validation).
+
+## Reproducing the examples
+
+Python 3.11+ is recommended. The builders use `reportlab`, `pypdf`, `pypdfium2`, and `Pillow`; the mathematical edition also uses the portable Tectonic engine for its TeX interior.
+
+```powershell
+python -m pip install -r requirements.txt
+
+# Python programming edition, after placing Google's sanitized MBPP JSON
+python scripts/build_mbpp_book.py
+python scripts/validate_mbpp_book.py
+
+# CUDA challenge edition, after cloning KernelBench to data/kernelbench/source
+python scripts/build_kernelbench_book.py
+python scripts/validate_kernelbench_book.py
+```
+
+The TheoremQA edition has additional asset-recovery stages because its worked explanations and diagrams are distributed across upstream paths. See the `download_theoremqa*`, `prepare_theoremqa*`, `recover_solution_assets.py`, and `resolve_solution_references.py` scripts for the complete trail.
+
+## What this demonstrates
+
+The result vindicates the central idea in a concrete sense: rich datasets can be inverted into serious human-learning artifacts. A benchmark made to evaluate machines can become a navigable curriculum for a person. The important work is not dumping records into a PDF. It is preserving provenance, recovering structure, attaching a knowledge landscape, choosing validations appropriate to the domain, and designing an object pleasant enough to return to.
+
+It does not prove that every dataset automatically becomes a complete curriculum, or that every editorial grouping has a uniquely correct answer. It proves that the proposed mechanism is practical, reusable across domains, and capable of producing books that already feel worth using.
+
+## Repository map
+
+```text
+examples/          Generated PDF books
+docs/images/       Rendered pages used in this README
+scripts/           Dataset-specific builders and validators
+src/pbg_minimal/   Minimal concept, Wikipedia, graph, and book pipeline
+validation/        Machine-readable build and PDF checks
+```
+
+---
+
+## Original specification
+
+The essay below is the original design argument that motivated the implementation. It is retained because the generated examples should be judged against the ambitions that produced them.
+
 ## Introduction
 <i>These past few years</i> have seen the rapid proliferation of datasets for all manner of human activity, fulfilling von Neumann's and Alan Turing's dreams that the mechanical mind can do the thinkable. 
 In fact, it was not so much they dreamed it than they firmly believed it so. <i>For them</i>, the notion of machines that think was an obvious thing and thought if anything, they had simply been born just a little earlier than their time, but not by much earlier. 

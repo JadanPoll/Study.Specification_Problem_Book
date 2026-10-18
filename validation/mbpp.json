@@ -1,0 +1,24 @@
+{
+  "dataset": "Google Research sanitized MBPP",
+  "tasks": 427,
+  "tests": 1324,
+  "validation": {
+    "passed": 427
+  },
+  "topics": {
+    "Strings and text": 74,
+    "Lists, tuples, and sequences": 181,
+    "Sets and mappings": 14,
+    "Sorting and searching": 33,
+    "Number theory": 18,
+    "Combinatorics": 3,
+    "Geometry": 21,
+    "Regular expressions": 1,
+    "Graphs and trees": 1,
+    "Arithmetic and formulas": 29,
+    "General Python": 52
+  },
+  "source_sha256": "ca95deaa9a01ef0a6f439f88bcf0dd3db3563d22f22aad6cae04ebb9a8d8c8e9",
+  "pdf_sha256": "0042d725dabbdf09e7bd8882750fd0f4d302063c3abcb7f283d6ffdb59247120",
+  "pdf_bytes": 604981
+}

@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+.book_tools/
+data/
+output/
+tmp/
+wiki_cache/
+wiki_graph_cache/
+*.log

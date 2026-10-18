@@ -1,0 +1,46 @@
+{
+  "pdf": "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\output\\pdf\\theoremqa_landscape_problem_book.pdf",
+  "pages": 295,
+  "bytes": 29877642,
+  "sha256": "e6075afbe415f66705860a7b7aa00d73355b8c8e157d1256e98f51f809df83d3",
+  "questions_in_tex": 800,
+  "answers_in_tex": 800,
+  "missing_question_destinations": [],
+  "missing_answer_destinations": [],
+  "link_annotations": 2652,
+  "external_links": 332,
+  "broken_named_links": [],
+  "overfull_boxes_pt": [
+    182.3892,
+    74.16322,
+    19.7458,
+    17.10895
+  ],
+  "missing_glyphs": [],
+  "question_diagram_uses": 53,
+  "worked_explanations": 183,
+  "unavailable_explanation_source_ids": [
+    643
+  ],
+  "contact_sheets": 10,
+  "full_size_preview_pages": [
+    1,
+    2,
+    3,
+    4,
+    9,
+    27,
+    50,
+    69,
+    101,
+    112,
+    123,
+    125,
+    144,
+    190,
+    266,
+    286,
+    295
+  ],
+  "raw_tex_commands_in_pdf": []
+}

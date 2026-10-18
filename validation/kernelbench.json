@@ -1,0 +1,16 @@
+{
+  "dataset": "Scaling Intelligence Lab KernelBench",
+  "canonical_tasks": 250,
+  "levels": {
+    "1": 100,
+    "2": 100,
+    "3": 50
+  },
+  "source_lines": 12220,
+  "ast_valid": 250,
+  "contract_complete": 250,
+  "gpu_evaluation": "not run: no NVIDIA runtime visible on build machine",
+  "pages": 331,
+  "pdf_bytes": 784487,
+  "pdf_sha256": "4a1bf6e075b4574d52df9f830679fff385c675be876e95b3b006c1efb71bacec"
+}

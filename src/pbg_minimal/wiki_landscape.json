@@ -1,0 +1,7 @@
+[
+ {"id":"matrix_decomposition","name":"Matrix decompositions","parent":"Linear algebra","url":"https://en.wikipedia.org/wiki/Outline_of_linear_algebra"},
+ {"id":"singular_value_decomposition","name":"Singular value decomposition","parent":"Linear algebra / Matrix decompositions","url":"https://en.wikipedia.org/wiki/Outline_of_linear_algebra"},
+ {"id":"vector_spaces","name":"Vector spaces","parent":"Linear algebra","url":"https://en.wikipedia.org/wiki/Outline_of_linear_algebra"},
+ {"id":"gaussian_elimination","name":"Gaussian elimination","parent":"Linear algebra / Linear equations","url":"https://en.wikipedia.org/wiki/Outline_of_linear_algebra"},
+ {"id":"spectral_theorem","name":"Spectral theorem","parent":"Linear algebra / Matrices","url":"https://en.wikipedia.org/wiki/Outline_of_linear_algebra"}
+]
