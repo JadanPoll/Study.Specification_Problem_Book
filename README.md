@@ -55,6 +55,16 @@ The reusable core is in [`src/pbg_minimal`](src/pbg_minimal). Dataset-specific, 
 
 ## Browser userscript — Pocket Dataset Problem Book
 
+### Subtractive interface principle
+
+Judge the interface by three practical tests:
+
+1. **Live demonstration:** Can an audience infer what a control does without narration? If not, improve its label, placement, or remove it.
+2. **Use over time:** What would be used frequently after a month? After a year away, can the user reconstruct the workflow without relearning technical mechanisms?
+3. **Visual economy:** Use icons for conventional actions, toggles for reversible modes, text for consequential or unfamiliar actions, and visual emphasis only for what matters now.
+
+The shared v0.2.2 interface implements this by keeping source selection, field mapping, sample navigation and book generation in the main flow. Source choices collapse after loading; saved mappings collapse unless new fields need review. Answers are hidden by default and reset on changing samples. Title editing, recipe transfer, AI context, diagnostics and alternate retrieval methods live under **More options**. Retrieval failures reveal the alternate methods, rather than requiring the user to know about Parquet beforehand. Mapping edits save automatically. The maximum problem count and the primary generation action remain visible in the sticky footer; ordinary navigation, refresh and focus are icon controls. No acquisition mechanisms have been removed.
+
 [Install/update the userscript](https://raw.githubusercontent.com/JadanPoll/Study.Specification_Problem_Book/main/userscripts/Problem-Book.user.js) with a compatible userscript manager, then open a public [Hugging Face dataset](https://huggingface.co/datasets/google-research-datasets/mbpp).
 
 - Open the **Book** pill, choose a subset and split (or all splits), and inspect representative rows.
