@@ -8,7 +8,7 @@ new vm.Script(src);
 const begin = src.indexOf('(function coreFactory');
 const end = src.lastIndexOf(')());');
 assert.ok(begin >= 0 && end > begin, 'Locate embedded pure core');
-const C = vm.runInNewContext(src.slice(begin, end + 1) + '()');
+const C = vm.runInNewContext(src.slice(begin, end + 1) + '()', {URL, Uint8Array, TextDecoder, AbortController, setTimeout, clearTimeout, fetch});
 const source = {dataset:'google-research-datasets/mbpp', config:'sanitized', split:'train'};
 const fixture = {row_idx:0,row:{task_id:2,prompt:'<script>alert(1)</script>',code:'def f(): pass',test_list:['assert f()'],nested:{topic:'Python'}},truncated_cells:[]};
 test('nested paths, manual override and missing fields preserve source semantics', () => {
@@ -86,4 +86,31 @@ test('Kaggle file URL and platform-specific book provenance',()=>{
   const h=C.book([item],{platform:'kaggle',dataset:'a/b',config:'q.csv',splits:['file'],title:'Test',generatedAt:'now',notice:'test',version:'11'});
   assert.ok(h.includes('https://www.kaggle.com/datasets/a/b'));
   assert.ok(h.includes('href="#a1"'));
+});
+
+test('selected ZIP file is extracted without inflating unrelated entries',async()=>{
+  const zip=Uint8Array.of(80,75,3,4);
+  const payload=Uint8Array.of(1,2,3);
+  let inflated=[];
+  const load=async()=>({unzipSync:(_,opts)=>{
+    const entries=[{name:'folder/data.csv',originalSize:3},{name:'huge.csv',originalSize:1000000000}];
+    const out={};for(const f of entries)if(opts.filter(f)){inflated.push(f.name);out[f.name]=payload;}return out;
+  }});
+  assert.equal(await C.unwrapFile('folder/data.csv',zip,load),payload);
+  assert.deepEqual(inflated,['folder/data.csv']);
+  await assert.rejects(C.unwrapFile('huge.csv',zip,load),/unpacked limit/);
+  assert.deepEqual(inflated,['folder/data.csv']);
+});
+test('Parquet fallback preserves source shard and row and rejects unsafe decode size',async()=>{
+  const source={dataset:'a/b',config:'default',split:'train'};
+  const request=async()=>({parquet_files:[{config:'default',split:'train',url:'https://huggingface.co/datasets/a/b/resolve/main/0.parquet',filename:'0.parquet',size:1000}]});
+  let size=500;
+  const reader=async()=>({parquetMetadataAsync:async()=>({num_rows:10,row_groups:[{num_rows:10,total_byte_size:size}]}),parquetSchema:()=>({children:[{element:{name:'question'}}]}),parquetReadObjects:async({rowEnd})=>Array.from({length:rowEnd},(_,i)=>({question:'Q'+i}))});
+  const run=()=>C.collectParquet(request,source,3,['question'],{remaining:1024},()=>false,()=>{},reader,async()=>({compressors:{}}),()=>{throw Error('unexpected fetch')});
+  const p=await run();
+  assert.equal(p.rows.length,3);
+  assert.equal(p.partial,true);
+  assert.equal(p.rows[2].parquet.row,2);
+  size=200*1024*1024;
+  await assert.rejects(run(),/decode budget/);
 });
