@@ -53,6 +53,19 @@ The implementation follows a few hard-won rules:
 
 The reusable core is in [`src/pbg_minimal`](src/pbg_minimal). Dataset-specific, reproducible builders and validators are in [`scripts`](scripts). Machine-readable results are retained in [`validation`](validation).
 
+## Browser userscript — Pocket Dataset Problem Book
+
+[Install/update the userscript](https://raw.githubusercontent.com/JadanPoll/Study.Specification_Problem_Book/main/userscripts/Problem-Book.user.js) with a compatible userscript manager, then open a public [Hugging Face dataset](https://huggingface.co/datasets/google-research-datasets/mbpp).
+
+- Open the **Book** pill, choose a subset and split (or all splits), and inspect representative rows.
+- Correct the proposed semantic roles with the field dropdowns; the live preview updates immediately. Mapping edits persist per dataset/subset. Recipes can also be imported/exported as JSON.
+- Generate a navigable HTML book with topic grouping when a topic field is supplied, separate reference answers, source row identifiers, and bidirectional links. Download the mapped JSON for downstream processing. Use the browser's Print / Save as PDF feature for a printable edition.
+- Generation defaults to 500 rows, can be adjusted up to 10,000, and explicitly reports caps, viewer partial responses, missing problem content, and flagged truncated cells. No dataset code is executed.
+
+The browser edition is a standalone first integration, not a replacement for the three validated Python builders. It does not yet perform Wikipedia enrichment, inferred topic classification, mathematical typesetting, offline asset recovery, or independent answer/test validation. Only public viewer-ready Hugging Face datasets are supported; Kaggle and OpenML are future adapters. Exported image URLs may expire, and source revisions are not pinned.
+
+See [userscript source](userscripts/Problem-Book.user.js). Core checks: `node --test userscripts/Problem-Book.test.cjs`.
+
 ## Reproducing the examples
 
 Python 3.11+ is recommended. The builders use `reportlab`, `pypdf`, `pypdfium2`, and `Pillow`; the mathematical edition also uses the portable Tectonic engine for its TeX interior.
