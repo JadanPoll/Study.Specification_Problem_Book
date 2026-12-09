@@ -62,6 +62,8 @@ The reusable core is in [`src/pbg_minimal`](src/pbg_minimal). Dataset-specific, 
 - Generate a navigable HTML book with topic grouping when a topic field is supplied, separate reference answers, source row identifiers, and bidirectional links. Download the mapped JSON for downstream processing. Use the browser's Print / Save as PDF feature for a printable edition.
 - Generation defaults to 500 rows, can be adjusted up to 10,000, and explicitly reports caps, viewer partial responses, missing problem content, and flagged truncated cells. No dataset code is executed.
 
+Preview acquisition uses the cached `/first-rows` endpoint, with `/rows` as a fallback. Full generation still uses paginated `/rows`. If Hugging Face rejects a Parquet scan, **Generate cached preview book** explicitly exports only available preview rows, labels the output as incomplete, and retains reported truncated-cell flags. The `/size` endpoint supplies split row counts when available. A preview is not a substitute for full retrieval; the latter may require a direct Parquet reader or source re-sharding.
+
 The browser edition is a standalone first integration, not a replacement for the three validated Python builders. It does not yet perform Wikipedia enrichment, inferred topic classification, mathematical typesetting, offline asset recovery, or independent answer/test validation. Only public viewer-ready Hugging Face datasets are supported; Kaggle and OpenML are future adapters. Exported image URLs may expire, and source revisions are not pinned.
 
 See [userscript source](userscripts/Problem-Book.user.js). Core checks: `node --test userscripts/Problem-Book.test.cjs`.
