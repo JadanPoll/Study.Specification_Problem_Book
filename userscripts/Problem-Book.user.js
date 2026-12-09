@@ -211,7 +211,7 @@
       sourceCount=rows.length;cached=new Map();previewBook.hidden=true;sampleIndex=0;revealAnswer=false;
       samples=rows.slice(0,10).map(r=>({...r,split:'file'}));
       const saved=restore();mapping=core.fields(rows).map(path=>({path,role:saved.get(JSON.stringify(path))??core.suggest(path)}));
-      sourceDetails.open=false;fileControls.open=false;mapDetails.open=!mapping.some(m=>m.role==='Problem')||mapping.some(m=>m.role==='Ignore')||!saved.size;paint();message(rows.length.toLocaleString()+' records · '+mapping.length+' fields');
+      sourceDetails.open=false;fileControls.open=false;mapDetails.open=!mapping.some(m=>m.role==='Problem')||!saved.size||mapping.some(m=>!saved.has(JSON.stringify(m.path)));paint();message(rows.length.toLocaleString()+' records · '+mapping.length+' fields');
     }
     function resetFile(){fileData=null;fileVersion=null;samples=[];mapping=[];sourceCount=null;splits=[];cached=new Map();previewBook.hidden=true;revealAnswer=false;clearOutputs();paint();}
     function setFileLink(path){try{nativeDownload.href=core.kaggleDownload(dataset,path,versionInput.value);nativeDownload.hidden=false;}catch{nativeDownload.hidden=true;}}
@@ -295,7 +295,7 @@
       samples=found;const saved=restore();
       mapping=core.fields(samples,features).map(path=>({path,role:saved.get(JSON.stringify(path))??core.suggest(path)}));
       previewBook.hidden=!cached.size;
-      mapDetails.open=!mapping.some(m=>m.role==='Problem')||mapping.some(m=>m.role==='Ignore')||!saved.size;
+      mapDetails.open=!mapping.some(m=>m.role==='Problem')||!saved.size||mapping.some(m=>!saved.has(JSON.stringify(m.path)));
       sourceDetails.open=!samples.length||Boolean(warnings.length);
       paint();
       if(!samples.length){sourceDetails.open=true;message('No preview rows available. '+warnings.join(' | '),true);return;}
