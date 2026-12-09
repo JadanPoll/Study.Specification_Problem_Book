@@ -185,7 +185,7 @@
       const url=URL.createObjectURL(new Blob([content],{type}));urls.push(url);
       return el('a',{href:url,download:name,text:label});
     }
-    function download(name,content,type){const a=fileLink(name,content,type,name);outputs.append(a);a.click();}
+    function download(name,content,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=el('a',{href:url,download:name});shadow.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
     function discoverKaggle(){
       const names=[];
       for(const node of document.querySelectorAll('[data-testid="tree-item-arrow-right"][title]')){
@@ -211,9 +211,9 @@
       sourceCount=rows.length;cached=new Map();previewBook.hidden=true;sampleIndex=0;revealAnswer=false;
       samples=rows.slice(0,10).map(r=>({...r,split:'file'}));
       const saved=restore();mapping=core.fields(rows).map(path=>({path,role:saved.get(JSON.stringify(path))??core.suggest(path)}));
-      sourceDetails.open=false;fileControls.open=false;mapDetails.open=!mapping.some(m=>m.role==='Problem')||!saved.size;paint();message(rows.length.toLocaleString()+' records · '+mapping.length+' fields');
+      sourceDetails.open=false;fileControls.open=false;mapDetails.open=!mapping.some(m=>m.role==='Problem')||mapping.some(m=>m.role==='Ignore')||!saved.size;paint();message(rows.length.toLocaleString()+' records · '+mapping.length+' fields');
     }
-    function resetFile(){fileData=null;fileVersion=null;samples=[];mapping=[];sourceCount=null;splits=[];cached=new Map();previewBook.hidden=true;clearOutputs();paint();}
+    function resetFile(){fileData=null;fileVersion=null;samples=[];mapping=[];sourceCount=null;splits=[];cached=new Map();previewBook.hidden=true;revealAnswer=false;clearOutputs();paint();}
     function setFileLink(path){try{nativeDownload.href=core.kaggleDownload(dataset,path,versionInput.value);nativeDownload.hidden=false;}catch{nativeDownload.hidden=true;}}
     async function loadKaggleFile(path,localFile=null){
       if(busy)return;
@@ -249,11 +249,11 @@
     async function load(){
       if(kaggle){
         if(busy)return;loaded=true;
-        const names=discoverKaggle();sourceDetails.open=!fileData;fileControls.open=!names.length&&!fileData;
+        const names=discoverKaggle();paint();setBusy(false);sourceDetails.open=!fileData;fileControls.open=!names.length&&!fileData;
         message(fileData?fileData.rows.length.toLocaleString()+' records loaded':names.length?names.length+' files · choose one':'No files visible. Expand folders on Kaggle and reload, or enter a path.');
         return;
       }
-      if(busy)return;setBusy(true);cancelled=false;loaded=false;clearOutputs();samples=[];mapping=[];paint();message('Inspecting dataset splits…');
+      if(busy)return;setBusy(true);cancelled=false;loaded=false;clearOutputs();samples=[];mapping=[];paint();message('Loading dataset…');sourceDetails.open=true;
       try{
         const data=await request('splits',{dataset});
         if(!active()||cancelled)throw new Error('Cancelled');
@@ -295,15 +295,15 @@
       samples=found;const saved=restore();
       mapping=core.fields(samples,features).map(path=>({path,role:saved.get(JSON.stringify(path))??core.suggest(path)}));
       previewBook.hidden=!cached.size;
-      mapDetails.open=!mapping.some(m=>m.role==='Problem')||!saved.size;
+      mapDetails.open=!mapping.some(m=>m.role==='Problem')||mapping.some(m=>m.role==='Ignore')||!saved.size;
       sourceDetails.open=!samples.length||Boolean(warnings.length);
       paint();
-      if(!samples.length){message('No preview rows available. '+warnings.join(' | '),true);return;}
+      if(!samples.length){sourceDetails.open=true;message('No preview rows available. '+warnings.join(' | '),true);return;}
       const cachedCount=[...cached.values()].reduce((n,x)=>n+x.rows.length,0);
       message((sourceCount===null?'Size unknown':sourceCount.toLocaleString()+' records')+' · '+mapping.length+' fields · '+cachedCount+' sample rows'+(warnings.length?' · '+warnings.join(' | '):''),Boolean(warnings.length));
     }
     async function change(){if(busy)return;setBusy(true);cancelled=false;try{await inspect()}catch(e){message(e.message,true)}finally{if(active())setBusy(false)}}
-    config.addEventListener('change',()=>{if(kaggle){if(config.value)loadKaggleFile(config.value);else resetFile();}else{fillSplits();change();}});split.addEventListener('change',()=>{if(!kaggle)change();});
+    config.addEventListener('change',()=>{if(kaggle){if(config.value)loadKaggleFile(config.value);else{resetFile();sourceDetails.open=true;message('Choose a file to map.');}}else{fillSplits();change();}});split.addEventListener('change',()=>{if(!kaggle)change();});
     async function build(previewOnly=false,direct=false){
       const cap=Number(limit.value);
       if(busy||!Number.isSafeInteger(cap)||cap<1||cap>10000){message('Choose a maximum between 1 and 10,000.',true);return;}
@@ -346,6 +346,7 @@
         store();message(`${items.length} records ready. ${notice} Open the HTML and use Print / Save as PDF.`);
       }catch(e){if(!kaggle&&!cancelled&&!previewOnly){advanced.open=true;recovery.open=true;}message('Generation stopped: '+e.message+' · no partial file exported.'+(!kaggle&&!cancelled&&!previewOnly?' Other retrieval methods are below.':''),true)}finally{if(active())setBusy(false)}
     }
+    paint();setBusy(false);
   };
   const start=()=>{mount();setInterval(mount,1000);};
   if(document.body)start();else document.addEventListener('DOMContentLoaded',start,{once:true});
