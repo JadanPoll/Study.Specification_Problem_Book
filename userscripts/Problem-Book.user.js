@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pocket – Dataset Problem Book
 // @namespace    https://github.com/JadanPoll/Study.Specification_Problem_Book
-// @version      0.2.1
+// @version      0.2.2
 // @description  Map Hugging Face and Kaggle dataset fields into navigable problem books; export HTML and JSON.
 // @match        https://huggingface.co/*
 // @match        https://www.kaggle.com/datasets/*
@@ -16,7 +16,7 @@
 
 (async function main(core){
   'use strict';
-  const VERSION='0.2.1', API='https://datasets-server.huggingface.co/';
+  const VERSION='0.2.2', API='https://datasets-server.huggingface.co/';
   const kaggle=/(^|\.)kaggle\.com$/.test(location.hostname);
   const platform=kaggle?'kaggle':'huggingface';
   const route=()=>{
@@ -69,37 +69,37 @@
     const mountedHost=host;
     const shadow=host.attachShadow({mode:'open'}), session=generation;
     const active=()=>session===generation&&mountedHost.isConnected;
-    const css=`:host{all:initial;color:#18313b;font:13px/1.4 system-ui}*{box-sizing:border-box}button,select,input{font:inherit;color:#18313b;background:#fff;border:1px solid #bdcbd0;border-radius:7px;padding:7px;min-height:34px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.pill,.primary{background:#183d49;color:white;border-color:#183d49}.pill{border-radius:999px;padding:9px 15px;box-shadow:0 3px 15px #0003}.panel{width:min(440px,calc(100vw - 24px));max-height:min(78vh,710px);max-height:min(78dvh,710px);overflow:auto;background:#fff;border:1px solid #c4d0d4;border-radius:12px;padding:12px;box-shadow:0 5px 30px #0003;overscroll-behavior:contain}.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.head{justify-content:space-between}.grow{flex:1;min-width:0}.muted{color:#637781;font-size:11px;overflow-wrap:anywhere}.status{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.err{color:#a13b32}label{display:block;margin:8px 0 3px;font-size:11px;color:#536b75}select,input{max-width:100%}.wide{width:100%}.field{border-top:1px solid #e1e7e9;padding:6px 0}.sample{font:11px/1.35 monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65px;overflow:auto;color:#536b75;margin:3px 0}.preview{background:#f3f6f7;border-radius:8px;padding:8px;max-height:210px;overflow:auto}.preview pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0 8px;font:12px/1.4 system-ui}.preview b{font-size:11px;color:#536b75}details{margin:8px 0}summary{cursor:pointer;font-weight:600}a{color:#216b75}hr{border:0;border-top:1px solid #e1e7e9;margin:10px 0}[hidden]{display:none!important}.panel.focus{width:100%;max-height:none;height:100%;border-radius:0;border:0;box-shadow:none;padding:18px max(18px,calc((100% - 880px)/2));font-size:15px}.focus .preview{max-height:45vh}.head{position:sticky;top:0;background:#fff;z-index:1;padding:6px 0}`;
+    const css=`:host{all:initial;color:#18313b;font:13px/1.4 system-ui}*{box-sizing:border-box}button,select,input{font:inherit;color:#18313b;background:#fff;border:1px solid #bdcbd0;border-radius:7px;padding:7px;min-height:34px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.pill,.primary{background:#183d49;color:white;border-color:#183d49}.pill{border-radius:999px;padding:9px 15px;box-shadow:0 3px 15px #0003}.panel{width:min(440px,calc(100vw - 24px));max-height:min(78vh,710px);max-height:min(78dvh,710px);overflow:auto;background:#fff;border:1px solid #c4d0d4;border-radius:12px;padding:12px;box-shadow:0 5px 30px #0003;overscroll-behavior:contain}.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.head{justify-content:space-between}.grow{flex:1;min-width:0}.muted{color:#637781;font-size:11px;overflow-wrap:anywhere}.status{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.err{color:#a13b32}label{display:block;margin:8px 0 3px;font-size:11px;color:#536b75}select,input{max-width:100%}.wide{width:100%}.field{border-top:1px solid #e1e7e9;padding:6px 0}.sample{font:11px/1.35 monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65px;overflow:auto;color:#536b75;margin:3px 0}.preview{background:#f3f6f7;border-radius:8px;padding:8px;max-height:210px;overflow:auto}.preview pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0 8px;font:12px/1.4 system-ui}.preview b{font-size:11px;color:#536b75}details{margin:8px 0}summary{cursor:pointer;font-weight:600}a{color:#216b75}hr{border:0;border-top:1px solid #e1e7e9;margin:10px 0}[hidden]{display:none!important}.panel.focus{width:100%;max-height:none;height:100%;border-radius:0;border:0;box-shadow:none;padding:18px max(18px,calc((100% - 880px)/2));font-size:15px}.focus .preview{max-height:45vh}.head{padding:4px 0}.sticky-header{position:sticky;top:-12px;background:#fff;z-index:2;padding:5px 0;border-bottom:1px solid #e1e7e9}.dataset-name{overflow-wrap:anywhere}.status{font-size:12px;max-height:5.6em;overflow:auto;margin:5px 0}.section{margin:0;padding:9px 0;border-bottom:1px solid #e1e7e9}.section summary{overflow-wrap:anywhere}.subdetails{margin:6px 0}.icon{font-size:19px;width:36px;height:36px;min-height:36px;padding:0}.sample{font:11px/1.3 system-ui;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-height:none}.field{padding:5px 0}.field select{max-width:49%}.headless{justify-content:space-between;margin-bottom:6px}.preview{max-height:240px}.answer{width:100%;margin-top:6px;color:#216b75}.actions{position:sticky;bottom:-12px;background:#fff;z-index:2;border-top:1px solid #dce5e7;padding:8px 0 5px}.action-row{align-items:end}.count-control{width:110px}.count-control label{margin:0 0 3px}.count-control input{width:100%}.action-row .primary{flex:1;min-height:38px;font-weight:600}.actions a{display:inline-block;padding:5px 0}.actions a:first-child{font-weight:600}.needs-mapping{color:#a13b32}.inline-action{display:block;margin-top:5px;min-height:30px;font-size:11px}.focus .sticky-header{top:-18px}.focus .actions{bottom:-18px}.focus .preview{max-height:45vh}.focus .field select{min-width:150px}.focus .section{padding:12px 0}`;
     shadow.append(el('style',{text:css}));
     const pill=el('button',{class:'pill',text:'▤ Book · '+VERSION,title:'Dataset Problem Book',onclick:()=>{pill.hidden=true;panel.hidden=false;if(!loaded&&!busy)load();}});
     const panel=el('div',{class:'panel'});panel.hidden=true;shadow.append(pill,panel);
     let focused=false;
-    function focusMode(on){focused=on;panel.classList.toggle('focus',on);mountedHost.style.cssText=on?'position:fixed;inset:0;z-index:2147483646;background:white;':'position:fixed;right:12px;bottom:16px;z-index:2147483646;';focusButton.textContent=on?'↙':'⛶';focusButton.title=on?'Exit focus mode':'Focus mode';}
-    const focusButton=el('button',{text:'⛶',title:'Focus mode',onclick:()=>focusMode(!focused)});
+    function focusMode(on){focused=on;panel.classList.toggle('focus',on);mountedHost.style.cssText=on?'position:fixed;inset:0;z-index:2147483646;background:white;':'position:fixed;right:12px;bottom:16px;z-index:2147483646;';focusButton.textContent=on?'↙':'⛶';focusButton.title=on?'Exit focus mode':'Focus mode';focusButton.setAttribute('aria-label',focusButton.title);focusButton.setAttribute('aria-pressed',String(on));}
+    const focusButton=el('button',{class:'icon',text:'⛶',title:'Focus mode','aria-label':'Focus mode','aria-pressed':'false',onclick:()=>focusMode(!focused)});
     const status=el('div',{class:'status',role:'status','aria-live':'polite'});
     const config=el('select',{class:'wide','aria-label':'Dataset subset'});
     const split=el('select',{class:'wide','aria-label':'Dataset split'});
     const title=el('input',{class:'wide',value:dataset.split('/').at(-1)+' Problem Book','aria-label':'Book title'});
     const limit=el('input',{type:'number',min:'1',max:'10000',value:'500','aria-label':'Maximum rows'});
     const fieldsBox=el('div'), preview=el('div',{class:'preview'}), outputs=el('div',{class:'row'}), counter=el('span',{class:'muted'});
-    const prev=el('button',{text:'‹',title:'Previous sample',onclick:()=>{if(sampleIndex>0){sampleIndex--;paint();}}});
-    const next=el('button',{text:'›',title:'Next sample',onclick:()=>{if(sampleIndex+1<samples.length){sampleIndex++;paint();}}});
-    const refresh=el('button',{text:'↻',title:'Reload dataset',onclick:()=>load()});
+    const prev=el('button',{class:'icon',text:'‹','aria-label':'Previous sample',title:'Previous sample',onclick:()=>{if(sampleIndex>0){sampleIndex--;revealAnswer=false;paint();}}});
+    const next=el('button',{class:'icon',text:'›','aria-label':'Next sample',title:'Next sample',onclick:()=>{if(sampleIndex+1<samples.length){sampleIndex++;revealAnswer=false;paint();}}});
+    const refresh=el('button',{class:'icon',text:'↻','aria-label':'Reload dataset',title:'Reload dataset',onclick:()=>load()});
     const generate=el('button',{text:'Generate book',class:'primary',onclick:()=>build(false)});
-    const parquetBook=el('button',{text:'Direct Parquet',title:'Read mapped columns from Parquet shards with bounded transfer and decode budgets',onclick:()=>build(false,true)});parquetBook.hidden=kaggle;
-    const previewBook=el('button',{text:'Generate cached preview book',title:'Export available preview rows only; may contain truncated cells',onclick:()=>build(true)});previewBook.hidden=true;
+    const parquetBook=el('button',{text:'Try direct file reading',title:'Read mapped columns from Parquet shards with bounded transfer and decode budgets',onclick:()=>build(false,true)});parquetBook.hidden=kaggle;
+    const previewBook=el('button',{text:'Export available samples only',title:'Export available preview rows only; may contain truncated cells',onclick:()=>build(true)});previewBook.hidden=true;
     const sourceLink=el('a',{href:core.sourceURL(platform,dataset)+(kaggle?'/data':'/tree/main'),target:'_blank',rel:'noopener noreferrer',text:'Dataset files'});
     const sourceFile=el('input',{type:'file',accept:'.csv,.tsv,.json,.jsonl,.ndjson,.zip','aria-label':'Import data file'});
     const filePath=el('input',{placeholder:'e.g. folder/questions.csv','aria-label':'Dataset file path',class:'wide'});
     const versionInput=el('input',{placeholder:'Latest',type:'number',min:'1','aria-label':'Dataset version'});
     const openFile=el('button',{text:'Load file',onclick:()=>loadKaggleFile(filePath.value.trim())});
     const nativeDownload=el('a',{text:'Download selected file',target:'_blank',rel:'noopener noreferrer'});nativeDownload.hidden=true;
-    const fileControls=el('div',{},[el('label',{text:'File path (or select a discovered file below)'}),filePath,el('label',{text:'Dataset version'}),versionInput,el('div',{class:'row'},[openFile,nativeDownload]),el('label',{text:'Or import a downloaded, extracted data file'}),sourceFile]);fileControls.hidden=!kaggle;
+    const fileControls=el('details',{class:'subdetails'},[el('summary',{text:'Other file or version'}),el('label',{text:'File path'}),filePath,el('label',{text:'Dataset version'}),versionInput,el('div',{class:'row'},[openFile,nativeDownload]),el('label',{text:'Import local CSV, JSON or ZIP'}),sourceFile]);fileControls.hidden=!kaggle;
     const cancel=el('button',{text:'Cancel',onclick:()=>{cancelled=true;message('Cancelling after current request…')}});cancel.hidden=true;
-    const save=el('button',{text:'Save mapping',onclick:()=>{if(store())message('Mapping saved for '+config.value);}});
-    const exportRecipe=el('button',{text:'Recipe JSON',onclick:()=>download('mapping.json',JSON.stringify(recipe(),null,2),'application/json')});
+    const mappingState=el('span',{class:'muted',text:'Changes saved automatically',role:'status'});
+    const exportRecipe=el('button',{text:'Export mapping',onclick:()=>download('mapping.json',JSON.stringify(recipe(),null,2),'application/json')});
     const importFile=el('input',{type:'file',accept:'.json,application/json','aria-label':'Import mapping recipe'});importFile.hidden=true;
-    const importRecipe=el('button',{text:'Import recipe',onclick:()=>importFile.click()});
+    const importRecipe=el('button',{text:'Import mapping',onclick:()=>importFile.click()});
     importFile.addEventListener('change',async()=>{
       try{
         const f=importFile.files?.[0];if(!f)return;
@@ -117,13 +117,24 @@
       try{await navigator.clipboard.writeText(payload);message('Mapping context copied');}catch{download('mapping-context.json',payload,'application/json');}
     }});
     const copy=el('button',{text:'Copy log',onclick:async()=>{const t=logs.join('\n');try{await navigator.clipboard.writeText(t);message('Log copied');}catch{download('log.txt',t,'text/plain')}}});
-    const mapDetails=el('details',{},[el('summary',{text:'Field mapping'}),el('div',{class:'row'},[prev,counter,next]),fieldsBox,el('div',{class:'row'},[save,exportRecipe,importRecipe,importFile])]);mapDetails.open=true;
-    panel.append(el('div',{class:'row head'},[el('b',{text:'Dataset Problem Book '+VERSION}),el('div',{class:'row'},[refresh,focusButton,el('button',{text:'×',title:'Minimize',onclick:()=>{focusMode(false);panel.hidden=true;pill.hidden=false;}})])]),el('div',{class:'muted',text:dataset}),status,fileControls,el('label',{text:kaggle?'Discovered files':'Subset'}),config,el('label',{text:'Split',...(kaggle?{hidden:''}:{})}),split,mapDetails,el('label',{text:'Live problem / answer preview'}),preview,el('label',{text:'Book title'}),title,el('label',{text:'Maximum records per book (1–10,000; across selected splits)'}),el('div',{class:'row'},[limit,generate,cancel]),el('div',{class:'row'},[previewBook,parquetBook,sourceLink]),outputs,el('hr'),el('div',{class:'row'},[copy,contextCopy,el('span',{class:'muted',text:platform+' · no code execution'})]));
+    const mapSummary=el('summary',{text:'Map fields'});
+    const mapDetails=el('details',{class:'section'},[mapSummary,fieldsBox,mappingState]);mapDetails.open=true;
+    const sourceSummary=el('summary',{text:kaggle?'Choose data file':'Data source'});
+    const sourceDetails=el('details',{class:'section'},[sourceSummary,el('label',{text:kaggle?'File':'Subset'}),config,el('label',{text:'Split',...(kaggle?{hidden:''}:{})}),split,fileControls]);sourceDetails.open=true;
+    const answerToggle=el('button',{class:'answer',text:'Show answer','aria-pressed':'false',onclick:()=>{revealAnswer=!revealAnswer;renderPreview();}});
+    const reader=el('section',{class:'section'},[el('div',{class:'row headless'},[el('b',{text:'Sample'}),el('div',{class:'row'},[prev,counter,next])]),preview,answerToggle]);reader.hidden=true;
+    const recovery=el('details',{class:'section'},[el('summary',{text:'Other retrieval methods'}),el('p',{class:'muted',text:'Try direct reading if normal retrieval fails. Sample-only export may omit or shorten records.'}),el('div',{class:'row'},[parquetBook,previewBook])]);recovery.hidden=kaggle;
+    const advanced=el('details',{class:'section'},[el('summary',{text:'More options'}),el('label',{text:'Book title'}),title,el('label',{text:'Mapping and AI'}),el('div',{class:'row'},[exportRecipe,importRecipe,contextCopy,importFile]),el('label',{text:'Source and diagnostics'}),el('div',{class:'row'},[sourceLink,copy]),recovery]);
+    const closeButton=el('button',{class:'icon',text:'×',title:'Minimize','aria-label':'Minimize',onclick:()=>{focusMode(false);panel.hidden=true;pill.hidden=false;}});
+    const header=el('div',{class:'sticky-header'},[el('div',{class:'row head'},[el('b',{text:'Dataset Book'}),el('div',{class:'row'},[el('span',{class:'muted',text:'v'+VERSION}),refresh,focusButton,closeButton])]),el('div',{class:'muted dataset-name',text:dataset}),status]);
+    const actions=el('div',{class:'actions'},[el('div',{class:'row action-row'},[el('div',{class:'count-control'},[el('label',{text:'Max problems'}),limit]),generate,cancel]),outputs]);
+    panel.append(header,sourceDetails,mapDetails,reader,advanced,actions);
+    let revealAnswer=false;
     let loaded=false,busy=false,cancelled=false,splits=[],samples=[],sampleIndex=0,mapping=[],logs=[],urls=[],partial=false,sourceCount=null,cached=new Map(),sizeBySplit=new Map(),fileData=null,fileVersion=null;
     split.hidden=kaggle;
     const message=(s,error=false)=>{if(!active())return;status.textContent=s;status.className='status'+(error?' err':'');logs.push(new Date().toISOString()+' '+s);if(logs.length>100)logs.shift();};
     function setBusy(v){
-      busy=v;for(const n of [config,split,refresh,generate,save,exportRecipe,importRecipe,limit,title,previewBook,parquetBook,sourceFile,filePath,versionInput,openFile,contextCopy])n.disabled=v;
+      busy=v;for(const n of [config,split,refresh,generate,exportRecipe,importRecipe,limit,title,previewBook,parquetBook,sourceFile,filePath,versionInput,openFile,contextCopy])n.disabled=v;
       for(const n of fieldsBox.querySelectorAll('select'))n.disabled=v;
       cancel.hidden=!v;generate.disabled=v||!samples.length||!mapping.some(m=>m.role==='Problem');previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled;
     }
@@ -131,27 +142,43 @@
     const selected=()=>splits.filter(s=>s.config===config.value&&(split.value==='*'||s.split===split.value));
     const storageKey=()=>`pbg.v1:${dataset}:${config.value}`;
     const recipe=()=>({schema:1,platform,dataset,config:config.value,mapping:mapping.map(m=>({path:m.path,role:m.role}))});
-    function store(){try{localStorage.setItem(storageKey(),JSON.stringify(recipe()));return true;}catch(e){message('Could not save mapping: '+e.message,true);return false}}
+    function store(){try{localStorage.setItem(storageKey(),JSON.stringify(recipe()));mappingState.textContent='Mapping saved';mappingState.className='muted';return true;}catch(e){mappingState.textContent='Mapping not saved · export a copy';mappingState.className='muted err';message('Could not save mapping: '+e.message,true);return false}}
     function restore(){
       let saved;try{saved=JSON.parse(localStorage.getItem(storageKey())||'null')}catch{}
       return new Map((Array.isArray(saved?.mapping)?saved.mapping:[]).filter(m=>Array.isArray(m.path)&&core.roles.includes(m.role)).map(m=>[JSON.stringify(m.path),m.role]));
     }
     function paint(){
-      if(!active())return;const sample=samples[sampleIndex];counter.textContent=sample?`${sampleIndex+1}/${samples.length} · ${sample.split} #${sample.row_idx}`:'No rows';
+      if(!active())return;const sample=samples[sampleIndex];reader.hidden=!sample;mapDetails.hidden=!mapping.length;sourceSummary.textContent=kaggle?(config.value?'File · '+config.value:'Choose data file'):(config.value?'Source · '+config.value+(split.value&&split.value!=='*'?' / '+split.value:' / all splits'):'Data source');updateMapSummary();counter.textContent=sample?`${sampleIndex+1}/${samples.length} · ${sample.split} #${sample.row_idx}`:'No rows';
       prev.disabled=sampleIndex<=0;next.disabled=sampleIndex>=samples.length-1;
       fieldsBox.replaceChildren(...mapping.map(m=>{
-        const sel=el('select',{'aria-label':'Role for '+core.label(m.path),onchange:()=>{m.role=sel.value;renderPreview();generate.disabled=busy||!mapping.some(x=>x.role==='Problem');previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled;store();}});
+        const sel=el('select',{'aria-label':'Role for '+core.label(m.path),onchange:()=>{m.role=sel.value;updateMapSummary();renderPreview();generate.disabled=busy||!mapping.some(x=>x.role==='Problem');previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled;store();}});
         options(sel,core.roles.map(x=>[x,x]),m.role);sel.disabled=busy;
         const value=sample?core.get(sample.row,m.path):undefined;
-        return el('div',{class:'field'},[el('div',{class:'row'},[el('b',{class:'grow',text:core.label(m.path)}),sel]),el('div',{class:'sample',text:core.display(value).slice(0,500)||'(empty in this record)'})]);
+        return el('div',{class:'field'},[el('div',{class:'row'},[el('b',{class:'grow',text:core.label(m.path)}),sel]),el('div',{class:'sample',text:core.display(value).replace(/\s+/g,' ').slice(0,120)||'(empty in this record)'})]);
       }));renderPreview();generate.disabled=busy||!samples.length||!mapping.some(m=>m.role==='Problem');previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled;
+    }
+    function updateMapSummary(){
+      const count=mapping.filter(m=>m.role!=='Ignore').length;
+      const ready=mapping.some(m=>m.role==='Problem');
+      mapSummary.textContent='Map fields · '+count+'/'+mapping.length+(ready?' mapped':' · choose a Problem field');
+      mapSummary.classList.toggle('needs-mapping',!ready&&mapping.length>0);
     }
     function renderPreview(){
       preview.replaceChildren();
-      const s=samples[sampleIndex];if(!s)return;
+      const s=samples[sampleIndex];answerToggle.hidden=true;if(!s)return;
       const p=core.normalize(s,mapping,{platform,dataset,config:config.value,split:s.split,...(kaggle?{file:config.value,version:fileVersion}: {})});
-      for(const b of p.blocks)preview.append(el('b',{text:b.role+' · '+core.label(b.field)}),el('pre',{text:core.display(b.value).slice(0,2500)}));
+      const answers=p.blocks.filter(b=>b.role==='Solution'||b.role==='Final answer');
+      const visible=p.blocks.filter(b=>!answers.includes(b)||revealAnswer);
+      if(p.truncated_cells.length)preview.append(el('div',{class:'muted err',text:'Source preview contains shortened cells.'}));
+      for(const b of visible){
+        const value=core.display(b.value);
+        const body=el('pre',{text:value.slice(0,2500)+(value.length>2500?'\n… (preview shortened)':'')});
+        if(value.length>2500)body.append(el('button',{class:'inline-action',text:'Show full available field',onclick:()=>{body.textContent=value;}}));
+        preview.append(el('b',{text:b.role+' · '+core.label(b.field)}),body);
+      }
+      answerToggle.hidden=!answers.length;answerToggle.textContent=revealAnswer?'Hide answer':'Show answer';answerToggle.setAttribute('aria-pressed',String(revealAnswer));
       if(!p.blocks.some(b=>b.role==='Problem'))preview.prepend(el('div',{class:'err',text:'No problem content mapped for this record.'}));
+      preview.scrollTop=0;
     }
     function clearOutputs(){outputs.replaceChildren();for(const u of urls)URL.revokeObjectURL(u);urls=[];}
     function fileLink(name,content,type,label){
@@ -181,10 +208,10 @@
       if(!rows.length)throw Error('File contains no records');
       fileVersion=version;fileData={path,rows,method,version};selectFile(path);
       splits=[{config:path,split:'file'}];options(split,[['file','File']],'file');
-      sourceCount=rows.length;cached=new Map();previewBook.hidden=true;sampleIndex=0;
+      sourceCount=rows.length;cached=new Map();previewBook.hidden=true;sampleIndex=0;revealAnswer=false;
       samples=rows.slice(0,10).map(r=>({...r,split:'file'}));
       const saved=restore();mapping=core.fields(rows).map(path=>({path,role:saved.get(JSON.stringify(path))??core.suggest(path)}));
-      paint();message(rows.length.toLocaleString()+' records · '+mapping.length+' fields · '+method+'. Review mappings, then generate.');
+      sourceDetails.open=false;fileControls.open=false;mapDetails.open=!mapping.some(m=>m.role==='Problem')||!saved.size;paint();message(rows.length.toLocaleString()+' records · '+mapping.length+' fields');
     }
     function resetFile(){fileData=null;fileVersion=null;samples=[];mapping=[];sourceCount=null;splits=[];cached=new Map();previewBook.hidden=true;clearOutputs();paint();}
     function setFileLink(path){try{nativeDownload.href=core.kaggleDownload(dataset,path,versionInput.value);nativeDownload.hidden=false;}catch{nativeDownload.hidden=true;}}
@@ -213,7 +240,7 @@
         if(cancelled||!active())throw Error('Cancelled');
         const rows=core.decodeFile(path,unpacked);
         prepareFile(path,rows,localFile?'local-file':'kaggle-file',version);
-      }catch(e){message('File acquisition failed: '+e.message+'. Use Download selected file or Kaggle’s native file download, then import the file; for ZIP import, enter the selected data path first.',true);}
+      }catch(e){sourceDetails.open=true;fileControls.open=true;message('File acquisition failed: '+e.message+'. Download or import the selected file below.',true);}
       finally{if(active())setBusy(false);}
     }
     sourceFile.addEventListener('change',()=>{const f=sourceFile.files?.[0];if(f)loadKaggleFile(/\.zip$/i.test(f.name)?filePath.value.trim():f.name,f);sourceFile.value='';});
@@ -222,8 +249,8 @@
     async function load(){
       if(kaggle){
         if(busy)return;loaded=true;
-        const names=discoverKaggle();
-        message(names.length?names.length+' supported files visible. Choose one to map. Expand folders in Kaggle, then refresh to discover nested files.':'No supported files visible yet. Expand the Data Explorer or enter a file path; local file import also works.');
+        const names=discoverKaggle();sourceDetails.open=!fileData;fileControls.open=!names.length&&!fileData;
+        message(fileData?fileData.rows.length.toLocaleString()+' records loaded':names.length?names.length+' files · choose one':'No files visible. Expand folders on Kaggle and reload, or enter a path.');
         return;
       }
       if(busy)return;setBusy(true);cancelled=false;loaded=false;clearOutputs();samples=[];mapping=[];paint();message('Inspecting dataset splits…');
@@ -245,7 +272,7 @@
     }
     function fillSplits(chosen='*'){options(split,[['*','All splits in subset'],...splits.filter(s=>s.config===config.value).map(s=>[s.split,s.split])],chosen)}
     async function inspect(){
-      samples=[];sampleIndex=0;mapping=[];partial=false;sourceCount=null;cached=new Map();previewBook.hidden=true;paint();clearOutputs();
+      samples=[];sampleIndex=0;revealAnswer=false;mapping=[];partial=false;sourceCount=null;cached=new Map();previewBook.hidden=true;recovery.open=false;paint();clearOutputs();
       const found=[],features=[],warnings=[];let total=0,known=true;
       for(const s of selected()){
         if(!active()||cancelled)throw new Error('Cancelled');
@@ -268,10 +295,12 @@
       samples=found;const saved=restore();
       mapping=core.fields(samples,features).map(path=>({path,role:saved.get(JSON.stringify(path))??core.suggest(path)}));
       previewBook.hidden=!cached.size;
+      mapDetails.open=!mapping.some(m=>m.role==='Problem')||!saved.size;
+      sourceDetails.open=!samples.length||Boolean(warnings.length);
       paint();
       if(!samples.length){message('No preview rows available. '+warnings.join(' | '),true);return;}
       const cachedCount=[...cached.values()].reduce((n,x)=>n+x.rows.length,0);
-      message((sourceCount===null?'Dataset size unknown':sourceCount.toLocaleString()+' dataset rows')+' · '+mapping.length+' fields · '+cachedCount+' cached preview rows. Review mappings; generate full rows or explicitly export the cached preview. '+warnings.join(' | '),Boolean(warnings.length));
+      message((sourceCount===null?'Size unknown':sourceCount.toLocaleString()+' records')+' · '+mapping.length+' fields · '+cachedCount+' sample rows'+(warnings.length?' · '+warnings.join(' | '):''),Boolean(warnings.length));
     }
     async function change(){if(busy)return;setBusy(true);cancelled=false;try{await inspect()}catch(e){message(e.message,true)}finally{if(active())setBusy(false)}}
     config.addEventListener('change',()=>{if(kaggle){if(config.value)loadKaggleFile(config.value);else resetFile();}else{fillSplits();change();}});split.addEventListener('change',()=>{if(!kaggle)change();});
@@ -313,9 +342,9 @@
         const notice=(kaggle?(incomplete?'Partial selected-file edition (row cap).':'All parsed records in the selected file were retrieved.')+' Not a claim of coverage of the whole dataset.'+(fileData.method==='local-file'?' Local file identity relative to this dataset is unverified.':''):previewOnly?'Cached preview edition only; cells may be shortened by Hugging Face.':incomplete?'Partial edition (row cap or viewer limits).':'All rows reported by the selected source splits were retrieved.')+` ${missing} records without problem content retained; ${truncated} records flagged as truncated by source.`;
         const meta={schema:1,title:bookTitle,platform,dataset,...(kaggle?{file:fileData.path,version:fileVersion}:{}),config:spec.config,splits:chosen.map(s=>s.split),generatedAt:new Date().toISOString(),notice,stats,missing,truncated,incomplete,acquisition:kaggle?fileData.method:previewOnly?'cached-preview':direct?'direct-parquet':'rows'};
         const basename=(dataset+'-'+spec.config).replace(/[^a-z0-9_-]+/gi,'-')+'-book'+(previewOnly?'-preview':'');
-        outputs.append(fileLink(basename+'.html',core.book(items,meta),'text/html;charset=utf-8','↓ HTML book'),fileLink(basename+'.json',JSON.stringify({meta,recipe:spec,items},null,2),'application/json','↓ Mapped JSON'));
+        outputs.append(fileLink(basename+'.html',core.book(items,meta),'text/html;charset=utf-8','↓ Download book'),fileLink(basename+'.json',JSON.stringify({meta,recipe:spec,items},null,2),'application/json','↓ Data JSON'));
         store();message(`${items.length} records ready. ${notice} Open the HTML and use Print / Save as PDF.`);
-      }catch(e){message('Generation stopped: '+e.message+' · no partial file exported.'+(!previewOnly&&cached.size?' Try Direct Parquet, or explicitly generate the cached preview book.':''),true)}finally{if(active())setBusy(false)}
+      }catch(e){if(!kaggle&&!cancelled&&!previewOnly){advanced.open=true;recovery.open=true;}message('Generation stopped: '+e.message+' · no partial file exported.'+(!kaggle&&!cancelled&&!previewOnly?' Other retrieval methods are below.':''),true)}finally{if(active())setBusy(false)}
     }
   };
   const start=()=>{mount();setInterval(mount,1000);};
