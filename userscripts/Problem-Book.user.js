@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pocket – Dataset Problem Book
 // @namespace    https://github.com/JadanPoll/Study.Specification_Problem_Book
-// @version      0.2.4
+// @version      0.2.5
 // @description  Map Hugging Face and Kaggle dataset fields into navigable problem books; export HTML and JSON.
 // @match        https://huggingface.co/*
 // @match        https://www.kaggle.com/datasets/*
@@ -16,7 +16,7 @@
 
 (async function main(core){
   'use strict';
-  const VERSION='0.2.4', API='https://datasets-server.huggingface.co/';
+  const VERSION='0.2.5', API='https://datasets-server.huggingface.co/';
   const kaggle=/(^|\.)kaggle\.com$/.test(location.hostname);
   const platform=kaggle?'kaggle':'huggingface';
   const route=()=>{
@@ -403,7 +403,7 @@
         if(!kaggle&&!imported&&!cancelled&&!previewOnly){
           showRecovery(direct);mapDetails.open=false;sourceDetails.open=false;
           const msg=String(e.message||e);
-          const short=/scan size limit exceeded/i.test(msg)?'Hugging Face cannot read these large row groups. Try reading the source file below.':/decode budget|transfer budget|range exceeds/i.test(msg)?'Source file exceeds the browser safety budget. Export samples or choose another dataset.':(direct?'Source read failed: ':'Retrieval failed: ')+msg.split('\n')[0].slice(0,150);
+          const short=/scan size limit exceeded/i.test(msg)?'Hugging Face cannot read these large row groups. Try reading the source file below.':/decode budget|transfer budget|range exceeds/i.test(msg)?'Required source pages exceed the current read budget. See Copy log for exact sizes.':(direct?'Source read failed: ':'Retrieval failed: ')+msg.split('\n')[0].slice(0,150);
           message(short,true,'Generation stopped: '+msg+' · no partial file exported.');
         }else message(cancelled?'Cancelled. No book exported.':'Generation stopped: '+e.message,true);
       }finally{if(active())setBusy(false)}
@@ -615,7 +615,7 @@
     if(!result||result.length!==match.size||result.length>FILE_LIMIT)throw Error('ZIP entry size mismatch');
     return result;
   }
-  async function collectParquet(request,source,limit,columns,budget,cancel,progress,loadReader,loadCompressors,fetcher=fetch){
+  async function collectParquet(request,source,limit,columns,budget,cancel,progress,loadReader,loadCompressors,fetcher=fetch,loadHeaders=()=>import('https://cdn.jsdelivr.net/npm/hyparquet@1.31.5/src/column.js')){
     if(!columns.length)throw Error('Map at least one field');
     const data=await request('parquet',{dataset:source.dataset});
     const files=(data.parquet_files??[]).filter(f=>f.config===source.config&&f.split===source.split);
@@ -651,20 +651,78 @@
       const num=Number(metadata.num_rows);
       if(!Number.isSafeInteger(num)||num<0)throw Error('Invalid Parquet row count');
       const count=Math.min(limit-rows.length,num);
-      const schema=reader.parquetSchema(metadata).children.map(c=>c.element.name);
-      if(columns.some(c=>!schema.includes(c)))throw Error('Mapped field missing from Parquet shard');
+      const schema=reader.parquetSchema(metadata).children;
+      if(columns.some(c=>!schema.some(x=>x.element.name===c)))throw Error('Mapped field missing from Parquet shard');
       let covered=0,decoded=0;
-      for(const group of metadata.row_groups??[]){
-        if(covered>=count)break;
-        // Sum requested column chunks, not the entire group, when metadata allows.
-        const chunks=group.columns??[];
-        const selected=chunks.filter(c=>columns.includes(c.meta_data?.path_in_schema?.[0]));
+      const narrowedGroups=[...metadata.row_groups];
+      const maxDecode=128*1024*1024;
+      for(let g=0;g<metadata.row_groups.length&&covered<count;g++){
+        const group=metadata.row_groups[g],groupRows=Number(group.num_rows);
+        if(!Number.isSafeInteger(groupRows)||groupRows<0)throw Error('Invalid row-group count');
+        const wanted=Math.min(count-covered,groupRows);
+        const selected=(group.columns??[]).filter(c=>columns.includes(c.meta_data?.path_in_schema?.[0]));
         const size=selected.length?selected.reduce((n,c)=>n+Number(c.meta_data.total_uncompressed_size),0):Number(group.total_byte_size);
+        const compressed=selected.reduce((n,c)=>n+Number(c.meta_data.total_compressed_size),0);
         if(!Number.isSafeInteger(size)||size<0)throw Error('Invalid row-group size');
-        decoded+=size;covered+=Number(group.num_rows);
+        // The number of rows is not the amount of I/O. For a prefix of a flat
+        // row group, use Hyparquet's own page-header parser to identify only
+        // the necessary dictionary/data pages, including unindexed files.
+        const flat=selected.length===columns.length&&selected.every(c=>{
+          const m=c.meta_data,leaf=schema.find(x=>x.element.name===m.path_in_schema[0]);
+          return m.path_in_schema.length===1&&leaf&&(!leaf.children||leaf.children.length===0)&&leaf.element.repetition_type!=='REPEATED'&&!c.file_path;
+        });
+        if(wanted<groupRows&&flat&&(size>16*1024*1024||compressed>8*1024*1024)){
+          const {parquetHeader}=await loadHeaders();
+          let prefixBytes=0,prefixDecode=0;
+          const replacements=new Map();
+          for(const chunk of selected){
+            if(cancel())throw Error('Cancelled');
+            const m=chunk.meta_data;
+            const begin=Number(m.dictionary_page_offset||m.data_page_offset),end=begin+Number(m.total_compressed_size);
+            if(!Number.isSafeInteger(begin)||!Number.isSafeInteger(end)||begin<4||end>length||end<=begin)throw Error('Invalid Parquet column range');
+            let pos=begin,values=0,uncompressed=0,pages=0;
+            while(values<wanted){
+              if(cancel())throw Error('Cancelled');
+              if(pos>=end||++pages>4096)throw Error('Parquet page prefix did not cover requested rows');
+              // Headers are compact thrift structs, potentially including
+              // long string statistics. Grow only when parsing needs more bytes.
+              let header,headerLength,lastError;
+              for(let probe=4096;;probe*=4){
+                const n=Math.min(probe,end-pos,1024*1024);
+                const view=new DataView(await file.slice(pos,pos+n));
+                const input={view,offset:0};
+                try{header=parquetHeader(input);headerLength=input.offset;break;}
+                catch(e){lastError=e;if(n===end-pos||n===1024*1024)throw Error('Cannot parse Parquet page header: '+lastError.message);}
+              }
+              const c=Number(header.compressed_page_size),u=Number(header.uncompressed_page_size);
+              if(!Number.isSafeInteger(headerLength)||headerLength<1||!Number.isSafeInteger(c)||c<0||!Number.isSafeInteger(u)||u<0||pos+headerLength+c>end)throw Error('Invalid Parquet page size');
+              const n=header.type==='DATA_PAGE'?Number(header.data_page_header?.num_values):header.type==='DATA_PAGE_V2'?Number(header.data_page_header_v2?.num_rows):header.type==='DICTIONARY_PAGE'?0:NaN;
+              if(!Number.isSafeInteger(n)||n<0)throw Error('Unsupported Parquet page type or row count: '+header.type);
+              uncompressed+=u;pos+=headerLength+c;values+=n;
+              if(decoded+prefixDecode+uncompressed>maxDecode)throw Error('Required Parquet pages exceed decode budget ('+Math.ceil((decoded+prefixDecode+uncompressed)/1048576)+' MiB); a smaller row count may not reduce a single page');
+              if(pos-begin>FILE_LIMIT||prefixBytes+pos-begin>budget.remaining)throw Error('Required Parquet pages exceed transfer budget ('+Math.ceil((prefixBytes+pos-begin)/1048576)+' MiB)');
+            }
+            const bytes=pos-begin;prefixBytes+=bytes;prefixDecode+=uncompressed;
+            const typed=(old,v)=>typeof old==='bigint'?BigInt(v):v;
+            // Local reader-only metadata projection: retain physical row
+            // positions, but limit the selected chunk to complete leading pages.
+            // Do not apply the original offset index to a shortened chunk.
+            const {offset_index_offset,offset_index_length,column_index_offset,column_index_length,...rest}=chunk;
+            replacements.set(chunk,{...rest,meta_data:{...m,total_compressed_size:typed(m.total_compressed_size,bytes),total_uncompressed_size:typed(m.total_uncompressed_size,uncompressed)}});
+            progress('Source '+m.path_in_schema[0]+': '+pages+' pages for '+wanted+' rows · '+(bytes/1048576).toFixed(2)+' MiB compressed (whole selected group '+(size/1048576).toFixed(1)+' MiB decoded)');
+          }
+          decoded+=prefixDecode;
+          narrowedGroups[g]={...group,columns:group.columns.map(c=>replacements.get(c)??c)};
+        }else{
+          decoded+=size;
+          if(decoded>maxDecode)throw Error('Requested Parquet row groups exceed decode budget ('+Math.ceil(decoded/1048576)+' MiB; 128 MiB limit); no bounded flat-page prefix available');
+        }
+        covered+=groupRows;
       }
-      if(count&&(!Number.isFinite(covered)||covered<count||decoded>128*1024*1024))throw Error('Requested Parquet row groups exceed 128 MiB estimated decode budget; choose fewer fields or use cached preview');
-      const batch=count?await reader.parquetReadObjects({file,metadata,compressors:codecs.compressors,columns,rowStart:0,rowEnd:count}):[];
+      if(covered<count)throw Error('Parquet row groups do not cover requested rows');
+      progress('Reading '+count+' rows · '+(decoded/1048576).toFixed(2)+' MiB estimated page/group decoding');
+      const readMetadata={...metadata,row_groups:narrowedGroups};
+      const batch=count?await reader.parquetReadObjects({file,metadata:readMetadata,compressors:codecs.compressors,columns,rowStart:0,rowEnd:count,useOffsetIndex:true}):[];
       if(cancel())throw Error('Cancelled');
       if(batch.length!==count)throw Error('Parquet reader returned unexpected row count');
       for(let i=0;i<batch.length;i++)rows.push({row_idx:total+i,row:safeJSONValue(batch[i]),truncated_cells:[],parquet:{file:shard.filename,row:i}});
