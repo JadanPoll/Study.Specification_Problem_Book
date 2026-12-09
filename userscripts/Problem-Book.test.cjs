@@ -69,3 +69,21 @@ test('preview fallback reports the actual source and preserves both errors',asyn
   assert.match(result.warning,/cached preview unavailable/);
   await assert.rejects(C.preview(async(endpoint)=>{throw new Error(endpoint+' blocked')},source),/first-rows blocked.*rows blocked/);
 });
+
+test('Kaggle selected-file CSV preserves quoted commas, quotes and multiline cells',()=>{
+  const rows=C.parseDelimited('question,answer\r\n"Why, now?","a ""quote""\nsecond line"\r\n',',');
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].question,'Why, now?');
+  assert.equal(rows[0].answer,'a "quote"\nsecond line');
+  assert.throws(()=>C.parseDelimited('a,b\n1,2,3',','),/Column count mismatch/);
+  assert.throws(()=>C.parseDelimited('a,a\n1,2',','),/unique/);
+});
+test('Kaggle file URL and platform-specific book provenance',()=>{
+  assert.equal(C.kaggleDownload('asteriospanoras/qcc-circuit-atlas','circuits.csv','11'),'https://www.kaggle.com/api/v1/datasets/download/asteriospanoras/qcc-circuit-atlas/circuits.csv?datasetVersionNumber=11');
+  assert.throws(()=>C.kaggleDownload('a/b','../x.csv','11'),/Invalid/);
+  const row={row_idx:0,row:{question:'Q',answer:'A'}};
+  const item=C.normalize(row,[{path:['question'],role:'Problem'},{path:['answer'],role:'Solution'}],{platform:'kaggle',dataset:'a/b',config:'q.csv',split:'file',version:'11'});
+  const h=C.book([item],{platform:'kaggle',dataset:'a/b',config:'q.csv',splits:['file'],title:'Test',generatedAt:'now',notice:'test',version:'11'});
+  assert.ok(h.includes('https://www.kaggle.com/datasets/a/b'));
+  assert.ok(h.includes('href="#a1"'));
+});
