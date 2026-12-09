@@ -58,6 +58,14 @@
     if(status<200||status>=300||json.error)throw new Error(endpoint+' HTTP '+status+': '+core.display(json.error??json).slice(0,350));
     return json;
   };
+  let richPromise;
+  function richRenderer(){
+    if(!richPromise)richPromise=Promise.all([
+      import('https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.mjs'),
+      import('https://cdn.jsdelivr.net/npm/markdown-it@14.1.0/+esm')
+    ]).then(([k,m])=>core.makeRichRenderer(k.default,m.default)).catch(e=>{richPromise=null;throw e;});
+    return richPromise;
+  }
   let host=null,current=null,generation=0;
   const mount=()=>{
     const dataset=route();
@@ -70,7 +78,7 @@
     const shadow=host.attachShadow({mode:'open'}), session=generation;
     const active=()=>session===generation&&mountedHost.isConnected;
     const css=`:host{all:initial;color:#18313b;font:13px/1.4 system-ui}*{box-sizing:border-box}button,select,input{font:inherit;color:#18313b;background:#fff;border:1px solid #bdcbd0;border-radius:7px;padding:7px;min-height:34px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.pill,.primary{background:#183d49;color:white;border-color:#183d49}.pill{border-radius:999px;padding:9px 15px;box-shadow:0 3px 15px #0003}.panel{width:min(440px,calc(100vw - 24px));max-height:min(78vh,710px);max-height:min(78dvh,710px);overflow:auto;background:#fff;border:1px solid #c4d0d4;border-radius:12px;padding:12px;box-shadow:0 5px 30px #0003;overscroll-behavior:contain}.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.head{justify-content:space-between}.grow{flex:1;min-width:0}.muted{color:#637781;font-size:11px;overflow-wrap:anywhere}.status{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.err{color:#a13b32}label{display:block;margin:8px 0 3px;font-size:11px;color:#536b75}select,input{max-width:100%}.wide{width:100%}.field{border-top:1px solid #e1e7e9;padding:6px 0}.sample{font:11px/1.35 monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65px;overflow:auto;color:#536b75;margin:3px 0}.preview{background:#f3f6f7;border-radius:8px;padding:8px;max-height:210px;overflow:auto}.preview pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0 8px;font:12px/1.4 system-ui}.preview b{font-size:11px;color:#536b75}details{margin:8px 0}summary{cursor:pointer;font-weight:600}a{color:#216b75}hr{border:0;border-top:1px solid #e1e7e9;margin:10px 0}[hidden]{display:none!important}.panel.focus{width:100%;max-height:none;height:100%;border-radius:0;border:0;box-shadow:none;padding:18px max(18px,calc((100% - 880px)/2));font-size:15px}.focus .preview{max-height:45vh}.head{padding:4px 0}.sticky-header{position:sticky;top:-12px;background:#fff;z-index:2;padding:5px 0;border-bottom:1px solid #e1e7e9}.dataset-name{overflow-wrap:anywhere}.status{font-size:12px;max-height:5.6em;overflow:auto;margin:5px 0}.section{margin:0;padding:9px 0;border-bottom:1px solid #e1e7e9}.section summary{overflow-wrap:anywhere}.subdetails{margin:6px 0}.icon{font-size:19px;width:36px;height:36px;min-height:36px;padding:0}.sample{font:11px/1.3 system-ui;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-height:none}.field{padding:5px 0}.field select{max-width:49%}.headless{justify-content:space-between;margin-bottom:6px}.preview{max-height:240px}.answer{width:100%;margin-top:6px;color:#216b75}.actions{position:sticky;bottom:-12px;background:#fff;z-index:2;border-top:1px solid #dce5e7;padding:8px 0 5px}.action-row{align-items:end}.count-control{width:110px}.count-control label{margin:0 0 3px}.count-control input{width:100%}.action-row .primary{flex:1;min-height:38px;font-weight:600}.actions a{display:inline-block;padding:5px 0}.actions a:first-child{font-weight:600}.needs-mapping{color:#a13b32}.inline-action{display:block;margin-top:5px;min-height:30px;font-size:11px}.focus .sticky-header{top:-18px}.focus .actions{bottom:-18px}.focus .preview{max-height:45vh}.focus .field select{min-width:150px}.focus .section{padding:12px 0}
-    .panel:not([hidden]){display:flex;flex-direction:column;overflow:hidden;max-height:min(86dvh,760px);padding:0}.sticky-header{position:static;flex:none;padding:8px 12px;z-index:auto}.scroll-body{overflow:auto;min-height:0;overscroll-behavior:contain;padding:0 12px}.actions{position:static;flex:none;z-index:auto;padding:8px 12px 10px}.status{max-height:none;font-size:12px;white-space:normal}.recovery-actions{padding-top:6px}.recovery-actions button{font-size:12px;flex:1}.focus.panel:not([hidden]){max-height:none;padding:0}.focus .sticky-header,.focus .actions,.focus .scroll-body{padding-left:max(18px,calc((100% - 880px)/2));padding-right:max(18px,calc((100% - 880px)/2))}.focus .scroll-body{flex:1}`;
+    .panel:not([hidden]){display:flex;flex-direction:column;overflow:hidden;max-height:min(86dvh,760px);padding:0}.sticky-header{position:static;flex:none;padding:8px 12px;z-index:auto}.scroll-body{overflow:auto;min-height:0;overscroll-behavior:contain;padding:0 12px}.actions{position:static;flex:none;z-index:auto;padding:8px 12px 10px}.status{max-height:none;font-size:12px;white-space:normal}.recovery-actions{padding-top:6px}.recovery-actions button{font-size:12px;flex:1}.focus.panel:not([hidden]){max-height:none;padding:0}.focus .sticky-header,.focus .actions,.focus .scroll-body{padding-left:max(18px,calc((100% - 880px)/2));padding-right:max(18px,calc((100% - 880px)/2))}.focus .scroll-body{flex:1}.sample-content{font:13px/1.5 system-ui;overflow-wrap:anywhere}.sample-content p{margin:4px 0 8px}.sample-content math{font-size:1.08em}.sample-content pre{white-space:pre-wrap}.sample-content ul,.sample-content ol{padding-left:20px}.sample-content .math-display{overflow-x:auto;margin:8px 0}.preview{max-height:270px}.focus .preview{max-height:55vh}`;
     shadow.append(el('style',{text:css}));
     const pill=el('button',{class:'pill',text:'▤ Book · '+VERSION,title:'Dataset Problem Book',onclick:()=>{pill.hidden=true;panel.hidden=false;if(!loaded&&!busy)load();}});
     const panel=el('div',{class:'panel'});panel.hidden=true;shadow.append(pill,panel);
@@ -135,7 +143,7 @@
     const actions=el('div',{class:'actions'},[el('div',{class:'row action-row'},[el('div',{class:'count-control'},[el('label',{text:'Max problems'}),limit]),generate,cancel]),recoveryActions,outputs]);
     const scrollBody=el('div',{class:'scroll-body'},[sourceDetails,mapDetails,reader,advanced]);
     panel.append(header,scrollBody,actions);
-    let revealAnswer=false,preferDirect=false;
+    let revealAnswer=false,preferDirect=false,previewRevision=0,rich=null;
     function resetRecovery(){preferDirect=false;generate.textContent='Generate book';recoveryActions.hidden=true;recovery.open=false;}
     function showRecovery(directFailed){
       preferDirect=true;generate.textContent=directFailed?'Retry source file':'Read source & generate';recoveryActions.hidden=false;
@@ -175,7 +183,7 @@
       mapSummary.classList.toggle('needs-mapping',!ready&&mapping.length>0);
     }
     function renderPreview(){
-      preview.replaceChildren();
+      const revision=++previewRevision;preview.replaceChildren();
       const s=samples[sampleIndex];answerToggle.hidden=true;if(!s)return;
       const p=core.normalize(s,mapping,{platform,dataset,config:config.value,split:s.split,...(kaggle?{file:config.value,version:fileVersion}: {})});
       const answers=p.blocks.filter(b=>b.role==='Solution'||b.role==='Final answer');
@@ -183,9 +191,14 @@
       if(p.truncated_cells.length)preview.append(el('div',{class:'muted err',text:'Source preview contains shortened cells.'}));
       for(const b of visible){
         const value=core.display(b.value);
-        const body=el('pre',{text:value.slice(0,2500)+(value.length>2500?'\n… (preview shortened)':'')});
-        if(value.length>2500)body.append(el('button',{class:'inline-action',text:'Show full available field',onclick:()=>{body.textContent=value;}}));
-        preview.append(el('b',{text:b.role+' · '+core.label(b.field)}),body);
+        const body=el('div',{class:'sample-content'});
+        const code=core.isCodeBlock(b),clipped=value.length>2500;
+        const available=code&&clipped?value.slice(0,2500)+'\n… (preview shortened)':value;
+        function displayField(v){body.replaceChildren();if(rich&&!code){body.innerHTML=rich(v,b.role);}else body.append(el('pre',{text:v}));}
+        displayField(available);
+        if(!rich&&!code)richRenderer().then(fn=>{if(active()&&revision===previewRevision){rich=fn;displayField(available);}}).catch(e=>{if(active()&&revision===previewRevision)logs.push('Formatting unavailable: '+e.message);});
+        if(code&&clipped)body.append(el('button',{class:'inline-action',text:'Show full available field',onclick:()=>displayField(value)}));
+        preview.append(el('b',{text:b.role+(b.role==='Problem'?'':' · '+core.label(b.field))}),body);
       }
       answerToggle.hidden=!answers.length;answerToggle.textContent=revealAnswer?'Hide answer':'Show answer';answerToggle.setAttribute('aria-pressed',String(revealAnswer));
       if(!p.blocks.some(b=>b.role==='Problem'))preview.prepend(el('div',{class:'err',text:'No problem content mapped for this record.'}));
@@ -352,9 +365,13 @@
         const incomplete=previewOnly||stats.some(s=>s.partial)||stats.length!==chosen.length||(sourceCount!==null&&items.length!==sourceCount);
         const notice=(kaggle?(incomplete?'Partial selected-file edition (row cap).':'All parsed records in the selected file were retrieved.')+' Not a claim of coverage of the whole dataset.'+(fileData.method==='local-file'?' Local file identity relative to this dataset is unverified.':''):previewOnly?'Cached preview edition only; cells may be shortened by Hugging Face.':incomplete?'Partial edition (row cap or viewer limits).':'All rows reported by the selected source splits were retrieved.')+` ${missing} records without problem content retained; ${truncated} records flagged as truncated by source.`;
         const meta={schema:1,title:bookTitle,platform,dataset,...(kaggle?{file:fileData.path,version:fileVersion}:{}),config:spec.config,splits:chosen.map(s=>s.split),generatedAt:new Date().toISOString(),notice,stats,missing,truncated,incomplete,acquisition:kaggle?fileData.method:previewOnly?'cached-preview':direct?'direct-parquet':'rows'};
+        let formatWarning='';
+        message('Formatting book…');
+        try{rich=rich||await richRenderer();}catch(e){formatWarning='Rich formatting unavailable; exported source text.';logs.push('Formatting dependency: '+e.message);}
+        if(cancelled||!active())throw new Error('Cancelled');
         const basename=(dataset+'-'+spec.config).replace(/[^a-z0-9_-]+/gi,'-')+'-book'+(previewOnly?'-preview':'');
-        outputs.append(fileLink(basename+'.html',core.book(items,meta),'text/html;charset=utf-8','↓ Download book'),fileLink(basename+'.json',JSON.stringify({meta,recipe:spec,items},null,2),'application/json','↓ Data JSON'));
-        store();resetRecovery();mapDetails.open=false;message(`${items.length} problems ready${previewOnly?' · sample edition':incomplete?' · limited edition':''}.${truncated?' '+truncated+' shortened rows.':''}`,false,notice);
+        outputs.append(fileLink(basename+'.html',core.book(items,{...meta,formatWarning},rich),'text/html;charset=utf-8','↓ Download book'),fileLink(basename+'.json',JSON.stringify({meta,recipe:spec,items},null,2),'application/json','↓ Data JSON'));
+        store();resetRecovery();mapDetails.open=false;message(`${items.length} problems ready${previewOnly?' · sample edition':incomplete?' · limited edition':''}.${truncated?' '+truncated+' shortened rows.':''}${formatWarning?' '+formatWarning:''}`,Boolean(formatWarning),notice+' '+formatWarning);
       }catch(e){
         if(!kaggle&&!cancelled&&!previewOnly){
           showRecovery(direct);mapDetails.open=false;sourceDetails.open=false;
@@ -417,7 +434,10 @@
   function topics(item){
     return item.blocks.filter(b=>b.role==='Topic').map(b=>Array.isArray(b.value)?b.value.map(display).join(', '):display(b.value)).filter(Boolean).join(' / ')||'Unclassified';
   }
-  function blockHTML(b){
+  function isCodeBlock(b){
+    return ['Tests','Code'].includes(b.role)||typeof b.value==='object'||/^(code|referenceimplementation|canonicalsolution|startercode)$/.test(norm(b.field.at(-1)));
+  }
+  function blockHTML(b,rich,hideLabel=false){
     const title=esc(b.field.join(' / '));
     const val=b.value;
     const text=esc(display(val));
@@ -430,13 +450,14 @@
         return `<pre>${esc(display(v))}</pre>`;
       }).join('')}</div>`;
     }
-    const pre=['Tests','Code'].includes(b.role)||typeof val==='object'||/^(code|referenceimplementation|canonicalsolution)$/.test(norm(b.field.at(-1)));
-    return `<div class="block"><b>${esc(b.role)} · ${title}</b><${pre?'pre':'div class="prose"'}>${text}</${pre?'pre':'div'}></div>`;
+    const pre=isCodeBlock(b);
+    return `<div class="block">${hideLabel?'':`<b>${esc(b.role)} · ${title}</b>`}${pre?`<pre>${text}</pre>`:`<div class="prose${rich?' formatted':''}">${rich?rich(display(val),b.role):text}</div>`}</div>`;
   }
-  function book(items,meta){
+  function book(items,meta,rich=null){
     const groups=new Map();
     for(const item of items){const t=topics(item);if(!groups.has(t))groups.set(t,[]);groups.get(t).push(item);}
     const grouped=[...groups].sort((a,b)=>a[0].localeCompare(b[0]));
+    const hasTopics=grouped.some(([t])=>t!=='Unclassified');
     const index=new Map(items.map((p,i)=>[p.id,i+1]));
     const solutions=new Set(['Solution','Final answer']);
     const sourceURL=sourceURLFor(meta.platform,meta.dataset);
@@ -444,11 +465,11 @@
       const n=index.get(p.id);
       const answerBlocks=p.blocks.filter(b=>solutions.has(b.role));
       const chosen=answer?answerBlocks:p.blocks.filter(b=>!solutions.has(b.role)&&b.role!=='Topic');
-      return `<article id="${answer?'a':'q'}${n}"><h3>${answer?'Answer':'Problem'} ${n}</h3><div class="meta">${esc(p.source.config)} / ${esc(p.source.split)} / row ${esc(p.source.row)}${p.truncated_cells.length?' · Source API marked truncated cells':''} · <a href="${sourceURL}">Dataset</a>${answer?` · <a href="#q${n}">Return to problem</a>`:answerBlocks.length?` · <a href="#a${n}">Reference answer</a>`:''}</div>${chosen.map(blockHTML).join('')}</article>`;
+      return `<article id="${answer?'a':'q'}${n}"><h3>${answer?'Answer':'Problem'} ${n}</h3><div class="meta">${esc(p.source.config)} / ${esc(p.source.split)} / row ${esc(p.source.row)}${p.truncated_cells.length?' · Source API marked truncated cells':''} · <a href="${sourceURL}">Dataset</a>${answer?` · <a href="#q${n}">Return to problem</a>`:answerBlocks.length?` · <a href="#a${n}">Reference answer</a>`:''}</div>${chosen.map(b=>blockHTML(b,rich,!answer&&chosen.length===1&&b.role==='Problem')).join('')}</article>`;
     };
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(meta.title)}</title><style>
-    *{box-sizing:border-box}body{margin:0 auto;padding:28px 20px;max-width:850px;color:#162d38;background:#fff;font:17px/1.55 Georgia,serif}a{color:#216b75}h1,h2,h3{line-height:1.2}h1{font-size:2.4em}h2{border-bottom:1px solid #a6b8bd;padding-bottom:8px;margin-top:40px}h3{margin:0 0 6px;font:600 18px system-ui}.meta,small,.block>b{font:12px/1.5 system-ui;color:#536b75}.block{margin:10px 0}.block>b{display:block;font-weight:600}.prose{white-space:pre-wrap;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f4f5;padding:10px;font:13px/1.45 monospace;margin:4px 0}img{max-width:100%;max-height:500px;display:block}article{padding:20px 0;border-bottom:1px solid #dce5e7}nav li{margin:5px 0}.cover{padding:35px 0}.warning{color:#845232}.no-print{font:14px system-ui}button{font:inherit;padding:8px 12px} @media print{body{font-size:11pt;max-width:none;padding:0}.no-print{display:none}h2,h3{break-after:avoid}article{break-inside:auto}.block>b{break-after:avoid}.cover{break-after:page}#answers{break-before:page}img{max-height:180mm}pre{font-size:9pt}a{text-decoration:none}}
-    </style></head><body><button class="no-print" onclick="window.print()">Print / Save as PDF</button><header class="cover"><small>SPECIFICATION PROBLEM BOOK · DATASET EDITION</small><h1>${esc(meta.title)}</h1><p>${items.length} mapped records · ${groups.size} topic groups</p><p><a href="${sourceURL}">${esc(meta.dataset)}</a> · ${esc(meta.config)} · ${esc(meta.splits.join(', '))}</p><p class="warning">${esc(meta.notice)} Source answers are not independently verified. Topic groups reflect selected fields; no inferred curriculum coverage. Math markup is retained as source text. External media may expire.</p><small>Generated ${esc(meta.generatedAt)} · ${meta.platform==='kaggle'?'Selected file; requested version '+esc(meta.version??'unverified'):'Dataset viewer snapshot; revision not pinned.'}</small></header><nav><h2>Contents</h2><ul>${grouped.map(([t,ps],i)=>`<li><a href="#topic${i}">${esc(t)}</a> (${ps.length})</li>`).join('')}<li><a href="#answers">Reference answers</a></li></ul></nav>${grouped.map(([t,ps],i)=>`<section id="topic${i}"><h2>${esc(t)}</h2>${ps.map(p=>renderItem(p,false)).join('')}</section>`).join('')}<section id="answers"><h2>Reference answers</h2>${items.filter(p=>p.blocks.some(b=>solutions.has(b.role))).map(p=>renderItem(p,true)).join('')||'<p>No reference answers mapped.</p>'}</section></body></html>`;
+    *{box-sizing:border-box}body{margin:0 auto;padding:28px 20px;max-width:850px;color:#162d38;background:#fff;font:17px/1.55 Georgia,serif}a{color:#216b75}h1,h2,h3{line-height:1.2}h1{font-size:2.4em}h2{border-bottom:1px solid #a6b8bd;padding-bottom:8px;margin-top:40px}h3{margin:0 0 6px;font:600 18px system-ui}.meta,small,.block>b{font:12px/1.5 system-ui;color:#536b75}.block{margin:10px 0}.block>b{display:block;font-weight:600}.prose{white-space:pre-wrap;overflow-wrap:anywhere}.prose.formatted{white-space:normal}.prose p{margin:0 0 0.55em}.prose p:last-child{margin-bottom:0}.prose math{font-size:1.05em}.math-display{overflow-x:auto;margin:.6em 0}.prose ul,.prose ol{padding-left:1.5em}.prose blockquote{border-left:2px solid #b7c6cc;padding-left:12px;margin-left:0}.prose code{font:0.85em monospace}.prose table{border-collapse:collapse}.prose td,.prose th{border:1px solid #dce5e7;padding:4px 8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f4f5;padding:10px;font:13px/1.45 monospace;margin:4px 0}img{max-width:100%;max-height:500px;display:block}article{padding:14px 0;border-bottom:1px solid #dce5e7}nav li{margin:5px 0}.cover{padding:35px 0}.warning{color:#845232}.no-print{font:14px system-ui}button{font:inherit;padding:8px 12px} @media print{body{font-size:11pt;max-width:none;padding:0}.no-print{display:none}h2,h3{break-after:avoid}article{break-inside:auto}.block>b{break-after:avoid}.cover{break-after:page}#answers{break-before:page}img{max-height:180mm}pre{font-size:9pt}a{text-decoration:none}}
+    </style></head><body><button class="no-print" onclick="window.print()">Print / Save as PDF</button><header class="cover"><small>SPECIFICATION PROBLEM BOOK · DATASET EDITION</small><h1>${esc(meta.title)}</h1><p>${items.length} problems${hasTopics?' · '+groups.size+' topic groups':''}</p><p><a href="${sourceURL}">${esc(meta.dataset)}</a> · ${esc(meta.config)} · ${esc(meta.splits.join(', '))}</p><p class="warning">${esc(meta.notice)} Source answers are not independently verified. Topic groups reflect selected fields; no inferred curriculum coverage. ${rich?'Mathematics rendered as static MathML; unsupported expressions retain source notation.':'Math markup is retained as source text.'} ${esc(meta.formatWarning||'')} External media may expire.</p><small>Generated ${esc(meta.generatedAt)} · ${meta.platform==='kaggle'?'Selected file; requested version '+esc(meta.version??'unverified'):'Dataset viewer snapshot; revision not pinned.'}</small></header><nav><h2>Contents</h2><ul>${grouped.map(([t,ps],i)=>`<li><a href="#topic${i}">${esc(!hasTopics?'Problems':t)}</a> (${ps.length})</li>`).join('')}<li><a href="#answers">Reference answers</a></li></ul></nav>${grouped.map(([t,ps],i)=>`<section id="topic${i}"><h2>${esc(!hasTopics?'Problems':t)}</h2>${ps.map(p=>renderItem(p,false)).join('')}</section>`).join('')}<section id="answers"><h2>Reference answers</h2>${items.filter(p=>p.blocks.some(b=>solutions.has(b.role))).map(p=>renderItem(p,true)).join('')||'<p>No reference answers mapped.</p>'}</section></body></html>`;
   }
   async function collect(request,source,limit,onProgress=()=>{},isCancelled=()=>false){
     const result=[];let total=null,offset=0,partial=false;
@@ -625,5 +646,61 @@
     }
     return {rows,total:exhausted?total:null,partial:!exhausted||data.partial===true||Boolean(data.pending?.length)||Boolean(data.failed?.length),method:'direct-parquet',shards};
   }
-  return {roles,display,label,fields,suggest,get,normalize,book,collect,preview,FILE_LIMIT,supportedFile,kaggleDownload,readBounded,decodeFile,parseDelimited,sourceURL:sourceURLFor,unwrapFile,collectParquet};
+
+  // Markdown-it owns document structure; KaTeX owns the TeX grammar.
+  function makeRichRenderer(katex,MarkdownIt){
+    const md=new MarkdownIt({html:false,linkify:false,typographer:false,breaks:true});
+    md.disable(['image','link','autolink']);
+    function math(tex,displayMode){
+      const fallback=()=>'<span class="math-fallback">'+esc((displayMode?'$$':'$')+tex+(displayMode?'$$':'$'))+'</span>';
+      if(tex.length>12000)return fallback();
+      try{return katex.renderToString(tex,{output:'mathml',displayMode,throwOnError:true,trust:false,strict:'ignore',maxExpand:250,maxSize:20});}
+      catch{return fallback();}
+    }
+    function closeAt(src,from,close){
+      for(let p=src.indexOf(close,from);p>=0;p=src.indexOf(close,p+close.length)){
+        let slashes=0;for(let j=p-1;j>=0&&src[j]==='\\';j--)slashes++;
+        if(slashes%2===0)return p;
+      }
+      return -1;
+    }
+    md.inline.ruler.before('escape','pbg_math',(state,silent)=>{
+      const src=state.src,p=state.pos;
+      const pair=src.startsWith('$$',p)?['$$','$$',true]:src.startsWith('\\[',p)?['\\[','\\]',true]:src.startsWith('\\(',p)?['\\(','\\)',false]:src[p]==='$'?['$','$',false]:null;
+      if(!pair)return false;
+      const [open,close,displayMode]=pair,start=p+open.length;
+      if(open==='$'&&(!src[start]||/\s/.test(src[start])))return false;
+      const end=closeAt(src,start,close);
+      if(end<=start)return false;
+      if(open==='$'&&(/\s/.test(src[end-1])||/\d/.test(src[end+1]||'')||src.slice(start,end).includes('\n')))return false;
+      if(!silent){const token=state.push('pbg_math','',0);token.content=src.slice(start,end);token.meta={displayMode};}
+      state.pos=end+close.length;return true;
+    });
+    md.renderer.rules.pbg_math=(tokens,i)=>math(tokens[i].content,tokens[i].meta.displayMode);
+    md.block.ruler.before('fence','pbg_display',(state,startLine,endLine,silent)=>{
+      const from=state.bMarks[startLine]+state.tShift[startLine];
+      const first=state.src.slice(from,state.eMarks[startLine]);
+      const open=first.startsWith('$$')?'$$':first.startsWith('\\[')?'\\[':null;
+      if(!open)return false;
+      const close=open==='$$'?'$$':'\\]';
+      const lines=[first.slice(open.length)];
+      for(let line=startLine;line<endLine;line++){
+        if(line>startLine)lines.push(state.src.slice(state.bMarks[line]+state.tShift[line],state.eMarks[line]));
+        const last=lines.at(-1),end=closeAt(last,0,close);
+        if(end<0)continue;
+        if(last.slice(end+close.length).trim())return false;
+        if(silent)return true;
+        lines[lines.length-1]=last.slice(0,end);
+        const token=state.push('pbg_display','math',0);token.block=true;token.content=lines.join('\n');token.map=[startLine,line+1];state.line=line+1;return true;
+      }
+      return false;
+    },{alt:['paragraph','reference','blockquote','list']});
+    md.renderer.rules.pbg_display=(tokens,i)=>'<div class="math-display">'+math(tokens[i].content,true)+'</div>\n';
+    return (text,role)=>{
+      const src=String(text??'');
+      if(role==='Final answer'&&src.length<400&&!src.includes('$')&&!/\\[\[(]/.test(src)&&/\\[a-zA-Z]+/.test(src)&&!src.includes('\n'))return math(src.trim(),false);
+      return md.render(src);
+    };
+  }
+  return {roles,display,label,fields,suggest,get,normalize,book,collect,preview,FILE_LIMIT,supportedFile,kaggleDownload,readBounded,decodeFile,parseDelimited,sourceURL:sourceURLFor,unwrapFile,collectParquet,makeRichRenderer,isCodeBlock};
 })());
