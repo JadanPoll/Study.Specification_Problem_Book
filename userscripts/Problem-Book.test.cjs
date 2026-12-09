@@ -44,3 +44,28 @@ test('incomplete pages and invalid row indices fail explicitly',async()=>{
   await assert.rejects(C.collect(async()=>({num_rows_total:10,rows:[]}),source,10),/Empty page/);
   await assert.rejects(C.collect(async()=>({num_rows_total:10,rows:[{row_idx:3,row:{}}]}),source,10),/Unexpected row index/);
 });
+
+test('cached preview avoids the Parquet scan-limited rows endpoint',async()=>{
+  const calls=[];
+  const row={row_idx:0,row:{question:'Q',answer:'truncated A'},truncated_cells:['answer']};
+  const result=await C.preview(async(endpoint)=>{
+    calls.push(endpoint);
+    if(endpoint==='rows')throw new Error('HTTP 422: Scan size limit exceeded');
+    return {rows:[row],features:[{name:'question'},{name:'answer'}],truncated:true};
+  },source);
+  assert.equal(calls.join(','),'first-rows');
+  assert.equal(result.method,'first-rows');
+  assert.equal(result.total,null);
+  assert.equal(result.partial,true);
+  assert.equal(result.rows[0].truncated_cells[0],'answer');
+});
+test('preview fallback reports the actual source and preserves both errors',async()=>{
+  const result=await C.preview(async(endpoint)=>{
+    if(endpoint==='first-rows')throw new Error('cached preview unavailable');
+    return {rows:[{row_idx:0,row:{question:'Q'}}],features:[{name:'question'}],num_rows_total:118000};
+  },source);
+  assert.equal(result.method,'rows');
+  assert.equal(result.total,118000);
+  assert.match(result.warning,/cached preview unavailable/);
+  await assert.rejects(C.preview(async(endpoint)=>{throw new Error(endpoint+' blocked')},source),/first-rows blocked.*rows blocked/);
+});
