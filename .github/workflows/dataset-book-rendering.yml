@@ -1,0 +1,22 @@
+name: Dataset Book rendering checks
+on:
+  push:
+    paths:
+      - 'userscripts/**'
+      - '.github/workflows/dataset-book-rendering.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned rendering dependencies
+        run: npm install --no-save --no-package-lock --ignore-scripts katex@0.19.1 markdown-it@14.1.0
+      - name: Core and rich renderer tests
+        run: node --test userscripts/Problem-Book.test.cjs userscripts/Problem-Book.rich.test.cjs
