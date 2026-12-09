@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pocket – Dataset Problem Book
 // @namespace    https://github.com/JadanPoll/Study.Specification_Problem_Book
-// @version      0.1.0
+// @version      0.1.1
 // @description  Map Hugging Face dataset fields into navigable problem books; export HTML and JSON.
 // @match        https://huggingface.co/*
 // @grant        GM_xmlhttpRequest
@@ -14,7 +14,7 @@
 
 (async function main(core){
   'use strict';
-  const VERSION='0.1.0', API='https://datasets-server.huggingface.co/';
+  const VERSION='0.1.1', API='https://datasets-server.huggingface.co/';
   const route=()=>{
     const p=location.pathname.split('/').filter(Boolean).map(x=>{try{return decodeURIComponent(x)}catch{return x}});
     if(p[0]!=='datasets'||!p[1])return null;
@@ -80,13 +80,27 @@
     const cancel=el('button',{text:'Cancel',onclick:()=>{cancelled=true;message('Cancelling after current request…')}});cancel.hidden=true;
     const save=el('button',{text:'Save mapping',onclick:()=>{if(store())message('Mapping saved for '+config.value);}});
     const exportRecipe=el('button',{text:'Recipe JSON',onclick:()=>download('mapping.json',JSON.stringify(recipe(),null,2),'application/json')});
+    const importFile=el('input',{type:'file',accept:'.json,application/json','aria-label':'Import mapping recipe'});importFile.hidden=true;
+    const importRecipe=el('button',{text:'Import recipe',onclick:()=>importFile.click()});
+    importFile.addEventListener('change',async()=>{
+      try{
+        const f=importFile.files?.[0];if(!f)return;
+        const spec=JSON.parse(await f.text());
+        if(spec.schema!==1||!Array.isArray(spec.mapping))throw new Error('Not a version 1 mapping recipe');
+        const incoming=new Map(spec.mapping.filter(m=>Array.isArray(m.path)&&m.path.every(k=>typeof k==='string')&&core.roles.includes(m.role)).map(m=>[JSON.stringify(m.path),m.role]));
+        let matches=0;
+        for(const m of mapping){const role=incoming.get(JSON.stringify(m.path));if(role!==undefined){m.role=role;matches++;}}
+        if(!matches)throw new Error('No matching field paths in this dataset');
+        paint();if(store())message('Imported '+matches+' of '+incoming.size+' recipe fields; unmatched fields left unchanged.');
+      }catch(e){message('Import failed: '+e.message,true)}finally{importFile.value=''}
+    });
     const copy=el('button',{text:'Copy log',onclick:async()=>{const t=logs.join('\n');try{await navigator.clipboard.writeText(t);message('Log copied');}catch{download('log.txt',t,'text/plain')}}});
-    const mapDetails=el('details',{},[el('summary',{text:'Field mapping'}),el('div',{class:'row'},[prev,counter,next]),fieldsBox,el('div',{class:'row'},[save,exportRecipe])]);mapDetails.open=true;
+    const mapDetails=el('details',{},[el('summary',{text:'Field mapping'}),el('div',{class:'row'},[prev,counter,next]),fieldsBox,el('div',{class:'row'},[save,exportRecipe,importRecipe,importFile])]);mapDetails.open=true;
     panel.append(el('div',{class:'row head'},[el('b',{text:'Dataset Problem Book '+VERSION}),el('div',{class:'row'},[refresh,el('button',{text:'×',title:'Minimize',onclick:()=>{panel.hidden=true;pill.hidden=false;}})])]),el('div',{class:'muted',text:dataset}),status,el('label',{text:'Subset'}),config,el('label',{text:'Split'}),split,mapDetails,el('label',{text:'Live problem / answer preview'}),preview,el('label',{text:'Book title'}),title,el('label',{text:'Maximum records per book (1–10,000; across selected splits)'}),el('div',{class:'row'},[limit,generate,cancel]),outputs,el('hr'),el('div',{class:'row'},[copy,el('span',{class:'muted',text:'Public dataset viewer · no code execution'})]));
     let loaded=false,busy=false,cancelled=false,splits=[],samples=[],sampleIndex=0,mapping=[],logs=[],urls=[],partial=false,sourceCount=0;
     const message=(s,error=false)=>{if(!active())return;status.textContent=s;status.className='status'+(error?' err':'');logs.push(new Date().toISOString()+' '+s);if(logs.length>100)logs.shift();};
     function setBusy(v){
-      busy=v;for(const n of [config,split,refresh,generate,save,exportRecipe,limit,title])n.disabled=v;
+      busy=v;for(const n of [config,split,refresh,generate,save,exportRecipe,importRecipe,limit,title])n.disabled=v;
       for(const n of fieldsBox.querySelectorAll('select'))n.disabled=v;
       cancel.hidden=!v;generate.disabled=v||!samples.length||!mapping.some(m=>m.role==='Problem');
     }
@@ -103,7 +117,7 @@
       if(!active())return;const sample=samples[sampleIndex];counter.textContent=sample?`${sampleIndex+1}/${samples.length} · ${sample.split} #${sample.row_idx}`:'No rows';
       prev.disabled=sampleIndex<=0;next.disabled=sampleIndex>=samples.length-1;
       fieldsBox.replaceChildren(...mapping.map(m=>{
-        const sel=el('select',{'aria-label':'Role for '+core.label(m.path),onchange:()=>{m.role=sel.value;renderPreview();generate.disabled=busy||!mapping.some(x=>x.role==='Problem');}});
+        const sel=el('select',{'aria-label':'Role for '+core.label(m.path),onchange:()=>{m.role=sel.value;renderPreview();generate.disabled=busy||!mapping.some(x=>x.role==='Problem');store();}});
         options(sel,core.roles.map(x=>[x,x]),m.role);sel.disabled=busy;
         const value=sample?core.get(sample.row,m.path):undefined;
         return el('div',{class:'field'},[el('div',{class:'row'},[el('b',{class:'grow',text:core.label(m.path)}),sel]),el('div',{class:'sample',text:core.display(value).slice(0,500)||'(empty in this record)'})]);
@@ -130,7 +144,7 @@
         splits=(data.splits??[]).filter(s=>typeof s.config==='string'&&typeof s.split==='string');
         if(!splits.length)throw new Error('No viewer-ready splits. Dataset may be gated, unsupported or still processing.');
         const configs=[...new Set(splits.map(s=>s.config))];
-        const p=location.pathname.split('/').map(decodeURIComponent), i=p.indexOf('viewer');
+        const p=location.pathname.split('/').map(x=>{try{return decodeURIComponent(x)}catch{return x}}), i=p.indexOf('viewer');
         const wanted=i>=0?p[i+1]:config.value;
         options(config,configs.map(c=>[c,c]),wanted|| (configs.includes('sanitized')?'sanitized':configs[0]));
         fillSplits(i>=0?p[i+2]:'*');loaded=true;
