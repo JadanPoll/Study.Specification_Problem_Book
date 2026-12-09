@@ -672,7 +672,7 @@
       if(open==='$'&&(!src[start]||/\s/.test(src[start])))return false;
       const end=closeAt(src,start,close);
       if(end<=start)return false;
-      if(open==='$'&&(/\s/.test(src[end-1])||/\d/.test(src[end+1]||'')||src.slice(start,end).includes('\n')))return false;
+      if(open==='$'&&(/\s/.test(src[end-1])||/\d/.test(src[end+1]||'')||/[\n\x60]/.test(src.slice(start,end))))return false;
       if(!silent){const token=state.push('pbg_math','',0);token.content=src.slice(start,end);token.meta={displayMode};}
       state.pos=end+close.length;return true;
     });
