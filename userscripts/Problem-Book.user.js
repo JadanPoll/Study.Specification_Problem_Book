@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pocket – Dataset Problem Book
 // @namespace    https://github.com/JadanPoll/Study.Specification_Problem_Book
-// @version      0.2.3
+// @version      0.2.4
 // @description  Map Hugging Face and Kaggle dataset fields into navigable problem books; export HTML and JSON.
 // @match        https://huggingface.co/*
 // @match        https://www.kaggle.com/datasets/*
@@ -16,7 +16,7 @@
 
 (async function main(core){
   'use strict';
-  const VERSION='0.2.3', API='https://datasets-server.huggingface.co/';
+  const VERSION='0.2.4', API='https://datasets-server.huggingface.co/';
   const kaggle=/(^|\.)kaggle\.com$/.test(location.hostname);
   const platform=kaggle?'kaggle':'huggingface';
   const route=()=>{
@@ -136,15 +136,26 @@
     const advanced=el('details',{class:'section'},[el('summary',{text:'More options'}),el('label',{text:'Book title'}),title,el('label',{text:'Mapping and AI'}),el('div',{class:'row'},[exportRecipe,importRecipe,contextCopy,importFile]),el('label',{text:'Source and diagnostics'}),el('div',{class:'row'},[sourceLink,copy]),recovery]);
     const closeButton=el('button',{class:'icon',text:'×',title:'Minimize','aria-label':'Minimize',onclick:()=>{focusMode(false);panel.hidden=true;pill.hidden=false;}});
     const header=el('div',{class:'sticky-header'},[el('div',{class:'row head'},[el('b',{text:'Dataset Book'}),el('div',{class:'row'},[el('span',{class:'muted',text:'v'+VERSION}),refresh,focusButton,closeButton])]),el('div',{class:'muted dataset-name',text:dataset}),status]);
+    const hfImport=el('input',{type:'file',accept:'.csv,.tsv,.json,.jsonl,.ndjson','aria-label':'Import query result'});hfImport.hidden=true;
+    const importResult=el('button',{text:'Import result',title:'Import a CSV exported from Data Studio',onclick:()=>hfImport.click()});
+    const queryData=el('button',{text:'Query dataset',title:'Open Hugging Face SQL Console in a new tab',onclick:()=>openSQL()});
     const recoveryActions=el('div',{class:'row recovery-actions'});recoveryActions.hidden=true;
     const sampleFallback=el('button',{text:'Export samples only',onclick:()=>build(true,false)});
     const retryViewer=el('button',{text:'Retry normal retrieval',onclick:()=>build(false,false)});
-    recoveryActions.append(sampleFallback,retryViewer);
+    recoveryActions.append(sampleFallback,queryData,importResult);
     const actions=el('div',{class:'actions'},[el('div',{class:'row action-row'},[el('div',{class:'count-control'},[el('label',{text:'Max problems'}),limit]),generate,cancel]),recoveryActions,outputs]);
     const scrollBody=el('div',{class:'scroll-body'},[sourceDetails,mapDetails,reader,advanced]);
     panel.append(header,scrollBody,actions);
-    let revealAnswer=false,preferDirect=false,previewRevision=0,rich=null;
+    if(!kaggle){const moreQuery=el('button',{text:'Query dataset',onclick:()=>openSQL()});const moreImport=el('button',{text:'Import result',onclick:()=>hfImport.click()});recovery.append(el('div',{class:'row'},[moreQuery,moreImport,retryViewer]));actions.append(hfImport);}
+    let revealAnswer=false,preferDirect=false,previewRevision=0,rich=null,imported=null;
     function resetRecovery(){preferDirect=false;generate.textContent='Generate book';recoveryActions.hidden=true;recovery.open=false;}
+    function openSQL(){
+      const chosen=selected()[0];const c=chosen?.config||'default',sp=chosen?.split||'train';
+      const n=Math.max(1,Math.min(10000,Number(limit.value)||500));
+      const q=new URLSearchParams({sql_console:'true'});
+      if(c==='default'&&sp==='train')q.set('sql','SELECT * FROM train LIMIT '+Math.floor(n));
+      window.open(core.sourceURL(platform,dataset)+'/viewer/'+encodeURIComponent(c)+'/'+encodeURIComponent(sp)+'?'+q.toString(),'_blank','noopener,noreferrer');
+    }
     function showRecovery(directFailed){
       preferDirect=true;generate.textContent=directFailed?'Retry source file':'Read source & generate';recoveryActions.hidden=false;
       sampleFallback.hidden=!cached.size;
@@ -155,26 +166,26 @@
     function setBusy(v){
       busy=v;for(const n of [config,split,refresh,generate,exportRecipe,importRecipe,limit,title,previewBook,parquetBook,sourceFile,filePath,versionInput,openFile,contextCopy])n.disabled=v;
       for(const n of fieldsBox.querySelectorAll('select'))n.disabled=v;
-      cancel.hidden=!v;generate.disabled=v||!samples.length||!mapping.some(m=>m.role==='Problem');sampleFallback.disabled=generate.disabled||!cached.size;retryViewer.disabled=generate.disabled;previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled;
+      cancel.hidden=!v;generate.disabled=v||!samples.length||!mapping.some(m=>m.role==='Problem');sampleFallback.disabled=generate.disabled||!cached.size;retryViewer.disabled=generate.disabled||!!imported;queryData.disabled=v;importResult.disabled=v;hfImport.disabled=v;previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled||!!imported;
     }
     function options(node,values,chosen){node.replaceChildren(...values.map(([v,t])=>el('option',{value:v,text:t})));if(values.some(([v])=>v===chosen))node.value=chosen;}
     const selected=()=>splits.filter(s=>s.config===config.value&&(split.value==='*'||s.split===split.value));
-    const storageKey=()=>`pbg.v1:${dataset}:${config.value}`;
-    const recipe=()=>({schema:1,platform,dataset,config:config.value,mapping:mapping.map(m=>({path:m.path,role:m.role}))});
+    const storageKey=()=>`pbg.v1:${dataset}:${imported?'import:'+imported.path:config.value}`;
+    const recipe=()=>({schema:1,platform,dataset,config:imported?'imported':config.value,...(imported?{file:imported.path}:{}),mapping:mapping.map(m=>({path:m.path,role:m.role}))});
     function store(){try{localStorage.setItem(storageKey(),JSON.stringify(recipe()));mappingState.textContent='Mapping saved';mappingState.className='muted';return true;}catch(e){mappingState.textContent='Mapping not saved · export a copy';mappingState.className='muted err';message('Could not save mapping: '+e.message,true);return false}}
     function restore(){
       let saved;try{saved=JSON.parse(localStorage.getItem(storageKey())||'null')}catch{}
       return new Map((Array.isArray(saved?.mapping)?saved.mapping:[]).filter(m=>Array.isArray(m.path)&&core.roles.includes(m.role)).map(m=>[JSON.stringify(m.path),m.role]));
     }
     function paint(){
-      if(!active())return;const sample=samples[sampleIndex];reader.hidden=!sample;mapDetails.hidden=!mapping.length;sourceSummary.textContent=kaggle?(config.value?'File · '+config.value:'Choose data file'):(config.value?'Source · '+config.value+(split.value&&split.value!=='*'?' / '+split.value:' / all splits'):'Data source');updateMapSummary();counter.textContent=sample?`${sampleIndex+1}/${samples.length} · ${sample.split} #${sample.row_idx}`:'No rows';
+      if(!active())return;const sample=samples[sampleIndex];reader.hidden=!sample;mapDetails.hidden=!mapping.length;sourceSummary.textContent=imported?'Imported · '+imported.path:kaggle?(config.value?'File · '+config.value:'Choose data file'):(config.value?'Source · '+config.value+(split.value&&split.value!=='*'?' / '+split.value:' / all splits'):'Data source');updateMapSummary();counter.textContent=sample?`${sampleIndex+1}/${samples.length} · ${sample.split} #${sample.row_idx}`:'No rows';
       prev.disabled=sampleIndex<=0;next.disabled=sampleIndex>=samples.length-1;
       fieldsBox.replaceChildren(...mapping.map(m=>{
-        const sel=el('select',{'aria-label':'Role for '+core.label(m.path),onchange:()=>{m.role=sel.value;updateMapSummary();renderPreview();generate.disabled=busy||!mapping.some(x=>x.role==='Problem');previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled;store();}});
+        const sel=el('select',{'aria-label':'Role for '+core.label(m.path),onchange:()=>{m.role=sel.value;updateMapSummary();renderPreview();generate.disabled=busy||!mapping.some(x=>x.role==='Problem');previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled||!!imported;store();}});
         options(sel,core.roles.map(x=>[x,x]),m.role);sel.disabled=busy;
         const value=sample?core.get(sample.row,m.path):undefined;
         return el('div',{class:'field'},[el('div',{class:'row'},[el('b',{class:'grow',text:core.label(m.path)}),sel]),el('div',{class:'sample',text:core.display(value).replace(/\s+/g,' ').slice(0,120)||'(empty in this record)'})]);
-      }));renderPreview();generate.disabled=busy||!samples.length||!mapping.some(m=>m.role==='Problem');previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled;
+      }));renderPreview();generate.disabled=busy||!samples.length||!mapping.some(m=>m.role==='Problem');previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled||!!imported;
     }
     function updateMapSummary(){
       const count=mapping.filter(m=>m.role!=='Ignore').length;
@@ -185,7 +196,7 @@
     function renderPreview(){
       const revision=++previewRevision;preview.replaceChildren();
       const s=samples[sampleIndex];answerToggle.hidden=true;if(!s)return;
-      const p=core.normalize(s,mapping,{platform,dataset,config:config.value,split:s.split,...(kaggle?{file:config.value,version:fileVersion}: {})});
+      const p=core.normalize(s,mapping,{platform,dataset,config:imported?'imported':config.value,split:s.split,...(imported?{file:imported.path,identityVerified:false}:kaggle?{file:config.value,version:fileVersion}: {})});
       const answers=p.blocks.filter(b=>b.role==='Solution'||b.role==='Final answer');
       const visible=p.blocks.filter(b=>!answers.includes(b)||revealAnswer);
       if(p.truncated_cells.length)preview.append(el('div',{class:'muted err',text:'Source preview contains shortened cells.'}));
@@ -270,6 +281,20 @@
     sourceFile.addEventListener('change',()=>{const f=sourceFile.files?.[0];if(f)loadKaggleFile(/\.zip$/i.test(f.name)?filePath.value.trim():f.name,f);sourceFile.value='';});
     filePath.addEventListener('input',()=>setFileLink(filePath.value.trim()));
     versionInput.addEventListener('change',()=>setFileLink(filePath.value.trim()));
+    hfImport.addEventListener('change',async()=>{
+      const f=hfImport.files?.[0];hfImport.value='';if(!f||busy||kaggle)return;
+      setBusy(true);cancelled=false;
+      try{
+        if(!core.supportedFile(f.name)||f.size>core.FILE_LIMIT)throw Error('Choose a CSV, TSV, JSON or JSONL file under 32 MiB');
+        message('Reading query result…');const rows=core.decodeFile(f.name,new Uint8Array(await f.arrayBuffer()));
+        if(cancelled||!active())throw Error('Cancelled');if(!rows.length)throw Error('No records in imported file');
+        const old=new Map(mapping.map(m=>[JSON.stringify(m.path),m.role]));
+        imported={path:f.name,rows};clearOutputs();resetRecovery();cached=new Map();previewBook.hidden=true;sourceCount=rows.length;sampleIndex=0;revealAnswer=false;
+        samples=rows.slice(0,10).map(row=>({...row,split:'imported file'}));const saved=restore();
+        mapping=core.fields(rows).map(path=>({path,role:saved.get(JSON.stringify(path))??old.get(JSON.stringify(path))??core.suggest(path)}));
+        mapDetails.open=true;sourceDetails.open=false;paint();message(rows.length.toLocaleString()+' imported records · review mapping');
+      }catch(e){message('Import failed: '+e.message,true);}finally{if(active())setBusy(false);}
+    });
     async function load(){
       if(kaggle){
         if(busy)return;loaded=true;
@@ -277,7 +302,7 @@
         message(fileData?fileData.rows.length.toLocaleString()+' records loaded':names.length?names.length+' files · choose one':'No files visible. Expand folders on Kaggle and reload, or enter a path.');
         return;
       }
-      if(busy)return;setBusy(true);cancelled=false;loaded=false;clearOutputs();samples=[];mapping=[];paint();message('Loading dataset…');sourceDetails.open=true;
+      if(busy)return;imported=null;setBusy(true);cancelled=false;loaded=false;clearOutputs();samples=[];mapping=[];paint();message('Loading dataset…');sourceDetails.open=true;
       try{
         const data=await request('splits',{dataset});
         if(!active()||cancelled)throw new Error('Cancelled');
@@ -326,23 +351,25 @@
       const cachedCount=[...cached.values()].reduce((n,x)=>n+x.rows.length,0);
       message((sourceCount===null?'Size unknown':sourceCount.toLocaleString()+' records')+' · '+mapping.length+' fields · '+cachedCount+' sample rows'+(warnings.length?' · '+warnings.join(' | '):''),Boolean(warnings.length));
     }
-    async function change(){if(busy)return;setBusy(true);cancelled=false;try{await inspect()}catch(e){message(e.message,true)}finally{if(active())setBusy(false)}}
+    async function change(){if(busy)return;imported=null;setBusy(true);cancelled=false;try{await inspect()}catch(e){message(e.message,true)}finally{if(active())setBusy(false)}}
     config.addEventListener('change',()=>{if(kaggle){if(config.value)loadKaggleFile(config.value);else{resetFile();sourceDetails.open=true;message('Choose a file to map.');}}else{fillSplits();change();}});split.addEventListener('change',()=>{if(!kaggle)change();});
     async function build(previewOnly=false,direct=false){
       const cap=Number(limit.value);
       if(busy||!Number.isSafeInteger(cap)||cap<1||cap>10000){message('Choose a maximum between 1 and 10,000.',true);return;}
       if(!mapping.some(m=>m.role==='Problem')){message('Map at least one Problem field.',true);return;}
       setBusy(true);cancelled=false;clearOutputs();
-      const spec=recipe(), chosen=selected(), bookTitle=title.value.trim()||dataset+' Problem Book';
+      const spec=recipe(), chosen=imported?[{config:'imported',split:'imported file'}]:selected(), bookTitle=title.value.trim()||dataset+' Problem Book';
       const items=[], stats=[];let missing=0;
       const budget={remaining:64*1024*1024};
       try{
         for(const s of chosen){
           if(cancelled||!active())throw new Error('Cancelled');
           const remaining=cap-items.length;if(!remaining)break;
-          const source={platform,dataset,config:s.config,split:s.split,...(kaggle?{file:s.config,version:fileVersion}: {})};
+          const source={platform,dataset,config:s.config,split:s.split,...(imported?{file:imported.path,identityVerified:false}:kaggle?{file:s.config,version:fileVersion}: {})};
           let page;
-          if(kaggle){
+          if(imported){
+            page={rows:imported.rows.slice(0,remaining),total:imported.rows.length,partial:remaining<imported.rows.length,method:'imported-file'};
+          }else if(kaggle){
             if(!fileData||fileData.path!==s.config)throw Error('Load the selected file first');
             page={rows:fileData.rows.slice(0,remaining),total:fileData.rows.length,partial:remaining<fileData.rows.length,method:fileData.method};
           }else if(previewOnly){
@@ -362,9 +389,9 @@
         if(!items.length)throw new Error('No records retrieved.');
         if(missing===items.length)throw new Error('None of the retrieved rows contains a mapped problem. Correct the mapping.');
         const truncated=items.filter(p=>p.truncated_cells.length).length;
-        const incomplete=previewOnly||stats.some(s=>s.partial)||stats.length!==chosen.length||(sourceCount!==null&&items.length!==sourceCount);
-        const notice=(kaggle?(incomplete?'Partial selected-file edition (row cap).':'All parsed records in the selected file were retrieved.')+' Not a claim of coverage of the whole dataset.'+(fileData.method==='local-file'?' Local file identity relative to this dataset is unverified.':''):previewOnly?'Cached preview edition only; cells may be shortened by Hugging Face.':incomplete?'Partial edition (row cap or viewer limits).':'All rows reported by the selected source splits were retrieved.')+` ${missing} records without problem content retained; ${truncated} records flagged as truncated by source.`;
-        const meta={schema:1,title:bookTitle,platform,dataset,...(kaggle?{file:fileData.path,version:fileVersion}:{}),config:spec.config,splits:chosen.map(s=>s.split),generatedAt:new Date().toISOString(),notice,stats,missing,truncated,incomplete,acquisition:kaggle?fileData.method:previewOnly?'cached-preview':direct?'direct-parquet':'rows'};
+        const incomplete=Boolean(imported)||previewOnly||stats.some(s=>s.partial)||stats.length!==chosen.length||(sourceCount!==null&&items.length!==sourceCount);
+        const notice=(imported?'Imported file edition: '+items.length+' of '+imported.rows.length+' file records. Dataset identity, query and original source row numbers are unverified. Row numbers refer to the imported file.':kaggle?(incomplete?'Partial selected-file edition (row cap).':'All parsed records in the selected file were retrieved.')+' Not a claim of coverage of the whole dataset.'+(fileData.method==='local-file'?' Local file identity relative to this dataset is unverified.':''):previewOnly?'Cached preview edition only; cells may be shortened by Hugging Face.':incomplete?'Partial edition (row cap or viewer limits).':'All rows reported by the selected source splits were retrieved.')+` ${missing} records without problem content retained; ${truncated} records flagged as truncated by source.`;
+        const meta={schema:1,title:bookTitle,platform,dataset,...(imported?{file:imported.path,identityVerified:false}:kaggle?{file:fileData.path,version:fileVersion}:{}),config:spec.config,splits:chosen.map(s=>s.split),generatedAt:new Date().toISOString(),notice,stats,missing,truncated,incomplete,acquisition:imported?'imported-file':kaggle?fileData.method:previewOnly?'cached-preview':direct?'direct-parquet':'rows'};
         let formatWarning='';
         message('Formatting book…');
         try{rich=rich||await richRenderer();}catch(e){formatWarning='Rich formatting unavailable; exported source text.';logs.push('Formatting dependency: '+e.message);}
@@ -373,7 +400,7 @@
         outputs.append(fileLink(basename+'.html',core.book(items,{...meta,formatWarning},rich),'text/html;charset=utf-8','↓ Download book'),fileLink(basename+'.json',JSON.stringify({meta,recipe:spec,items},null,2),'application/json','↓ Data JSON'));
         store();resetRecovery();mapDetails.open=false;message(`${items.length} problems ready${previewOnly?' · sample edition':incomplete?' · limited edition':''}.${truncated?' '+truncated+' shortened rows.':''}${formatWarning?' '+formatWarning:''}`,Boolean(formatWarning),notice+' '+formatWarning);
       }catch(e){
-        if(!kaggle&&!cancelled&&!previewOnly){
+        if(!kaggle&&!imported&&!cancelled&&!previewOnly){
           showRecovery(direct);mapDetails.open=false;sourceDetails.open=false;
           const msg=String(e.message||e);
           const short=/scan size limit exceeded/i.test(msg)?'Hugging Face cannot read these large row groups. Try reading the source file below.':/decode budget|transfer budget|range exceeds/i.test(msg)?'Source file exceeds the browser safety budget. Export samples or choose another dataset.':(direct?'Source read failed: ':'Retrieval failed: ')+msg.split('\n')[0].slice(0,150);
@@ -469,7 +496,7 @@
     };
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(meta.title)}</title><style>
     *{box-sizing:border-box}body{margin:0 auto;padding:28px 20px;max-width:850px;color:#162d38;background:#fff;font:17px/1.55 Georgia,serif}a{color:#216b75}h1,h2,h3{line-height:1.2}h1{font-size:2.4em}h2{border-bottom:1px solid #a6b8bd;padding-bottom:8px;margin-top:40px}h3{margin:0 0 6px;font:600 18px system-ui}.meta,small,.block>b{font:12px/1.5 system-ui;color:#536b75}.block{margin:10px 0}.block>b{display:block;font-weight:600}.prose{white-space:pre-wrap;overflow-wrap:anywhere}.prose.formatted{white-space:normal}.prose p{margin:0 0 0.55em}.prose p:last-child{margin-bottom:0}.prose math{font-size:1.05em}.math-display{overflow-x:auto;margin:.6em 0}.prose ul,.prose ol{padding-left:1.5em}.prose blockquote{border-left:2px solid #b7c6cc;padding-left:12px;margin-left:0}.prose code{font:0.85em monospace}.prose table{border-collapse:collapse}.prose td,.prose th{border:1px solid #dce5e7;padding:4px 8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f4f5;padding:10px;font:13px/1.45 monospace;margin:4px 0}img{max-width:100%;max-height:500px;display:block}article{padding:14px 0;border-bottom:1px solid #dce5e7}nav li{margin:5px 0}.cover{padding:35px 0}.warning{color:#845232}.no-print{font:14px system-ui}button{font:inherit;padding:8px 12px} @media print{body{font-size:11pt;max-width:none;padding:0}.no-print{display:none}h2,h3{break-after:avoid}article{break-inside:auto}.block>b{break-after:avoid}.cover{break-after:page}#answers{break-before:page}img{max-height:180mm}pre{font-size:9pt}a{text-decoration:none}}
-    </style></head><body><button class="no-print" onclick="window.print()">Print / Save as PDF</button><header class="cover"><small>SPECIFICATION PROBLEM BOOK · DATASET EDITION</small><h1>${esc(meta.title)}</h1><p>${items.length} problems${hasTopics?' · '+groups.size+' topic groups':''}</p><p><a href="${sourceURL}">${esc(meta.dataset)}</a> · ${esc(meta.config)} · ${esc(meta.splits.join(', '))}</p><p class="warning">${esc(meta.notice)} Source answers are not independently verified. Topic groups reflect selected fields; no inferred curriculum coverage. ${rich?'Mathematics rendered as static MathML; unsupported expressions retain source notation.':'Math markup is retained as source text.'} ${esc(meta.formatWarning||'')} External media may expire.</p><small>Generated ${esc(meta.generatedAt)} · ${meta.platform==='kaggle'?'Selected file; requested version '+esc(meta.version??'unverified'):'Dataset viewer snapshot; revision not pinned.'}</small></header><nav><h2>Contents</h2><ul>${grouped.map(([t,ps],i)=>`<li><a href="#topic${i}">${esc(!hasTopics?'Problems':t)}</a> (${ps.length})</li>`).join('')}<li><a href="#answers">Reference answers</a></li></ul></nav>${grouped.map(([t,ps],i)=>`<section id="topic${i}"><h2>${esc(!hasTopics?'Problems':t)}</h2>${ps.map(p=>renderItem(p,false)).join('')}</section>`).join('')}<section id="answers"><h2>Reference answers</h2>${items.filter(p=>p.blocks.some(b=>solutions.has(b.role))).map(p=>renderItem(p,true)).join('')||'<p>No reference answers mapped.</p>'}</section></body></html>`;
+    </style></head><body><button class="no-print" onclick="window.print()">Print / Save as PDF</button><header class="cover"><small>SPECIFICATION PROBLEM BOOK · DATASET EDITION</small><h1>${esc(meta.title)}</h1><p>${items.length} problems${hasTopics?' · '+groups.size+' topic groups':''}</p><p><a href="${sourceURL}">${esc(meta.dataset)}</a> · ${esc(meta.config)} · ${esc(meta.splits.join(', '))}</p><p class="warning">${esc(meta.notice)} Source answers are not independently verified. Topic groups reflect selected fields; no inferred curriculum coverage. ${rich?'Mathematics rendered as static MathML; unsupported expressions retain source notation.':'Math markup is retained as source text.'} ${esc(meta.formatWarning||'')} External media may expire.</p><small>Generated ${esc(meta.generatedAt)} · ${meta.acquisition==='imported-file'?'Imported file '+esc(meta.file)+'; source identity unverified':meta.platform==='kaggle'?'Selected file; requested version '+esc(meta.version??'unverified'):'Dataset viewer snapshot; revision not pinned.'}</small></header><nav><h2>Contents</h2><ul>${grouped.map(([t,ps],i)=>`<li><a href="#topic${i}">${esc(!hasTopics?'Problems':t)}</a> (${ps.length})</li>`).join('')}<li><a href="#answers">Reference answers</a></li></ul></nav>${grouped.map(([t,ps],i)=>`<section id="topic${i}"><h2>${esc(!hasTopics?'Problems':t)}</h2>${ps.map(p=>renderItem(p,false)).join('')}</section>`).join('')}<section id="answers"><h2>Reference answers</h2>${items.filter(p=>p.blocks.some(b=>solutions.has(b.role))).map(p=>renderItem(p,true)).join('')||'<p>No reference answers mapped.</p>'}</section></body></html>`;
   }
   async function collect(request,source,limit,onProgress=()=>{},isCancelled=()=>false){
     const result=[];let total=null,offset=0,partial=false;
