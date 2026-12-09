@@ -55,6 +55,14 @@ The reusable core is in [`src/pbg_minimal`](src/pbg_minimal). Dataset-specific, 
 
 ## Browser userscript — Pocket Dataset Problem Book
 
+### v0.2.3 — iPad feedback fixes
+
+The panel now has three independent regions: fixed header, scrollable content and fixed generation footer. Retrieval failures expose recovery actions immediately beside Generate, with a short explanation and full detail retained in Copy log. The normal scan limit is imposed by Hugging Face and cannot be removed by reducing the requested row count. Direct file reading retains the existing transfer and decode limits; sample-only exports remain explicit and may contain shortened cells.
+
+The reader and HTML book use pinned KaTeX and Markdown-it modules to render source Markdown and TeX, including inline and display equations and standalone final-answer fractions. Book math is emitted as static MathML at generation time, so no external renderer or JavaScript is needed to display the downloaded HTML. Untrusted source HTML is escaped, code fields remain literal, and unsupported math retains its source. If the dependencies cannot load, the book explicitly reports that rich formatting was unavailable. Original data JSON is unchanged. Books without topic fields use Problems rather than Unclassified; the duplicate problem field label is omitted when there is only one problem block.
+
+Run real-library checks with `npm install --no-save --no-package-lock --ignore-scripts katex@0.19.1 markdown-it@14.1.0`, then `node --test userscripts/Problem-Book.test.cjs userscripts/Problem-Book.rich.test.cjs`. [GitHub Actions](https://github.com/JadanPoll/Study.Specification_Problem_Book/actions/workflows/dataset-book-rendering.yml) runs these checks. Safari module loading and native file-preview rendering are separate integration checks.
+
 ### Subtractive interface principle
 
 Judge the interface by three practical tests:
