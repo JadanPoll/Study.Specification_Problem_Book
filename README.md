@@ -55,6 +55,12 @@ The reusable core is in [`src/pbg_minimal`](src/pbg_minimal). Dataset-specific, 
 
 ## Browser userscript — Pocket Dataset Problem Book
 
+### v0.2.4 — borrow native dataset querying
+
+If viewer retrieval fails, **Query dataset** opens Hugging Face's native [SQL Console](https://huggingface.co/docs/hub/en/datasets-viewer-sql-console), powered by DuckDB WASM. For the default/train split it prepopulates a bounded SELECT query. Download CSV from the console, then use **Import result** in Pocket. This reuses the existing CSV/JSON decoder, mapping and book renderer. Imported file positions are not claimed to be original dataset row IDs; dataset identity and query provenance remain unverified. Reload restores the normal source. The query console itself may still encounter upstream retrieval constraints.
+
+Upstream reference: [Hugging Face datasets #7931](https://github.com/huggingface/datasets/issues/7931) documents Xet redirect and Range/CORS behavior and the official hub JavaScript client's range support. [Issue #9157](https://github.com/huggingface/datasets/issues/9157) documents the viewer scan ceiling. Prefer upstream solutions and representative live demonstrations over additional test machinery.
+
 ### v0.2.3 — iPad feedback fixes
 
 The panel now has three independent regions: fixed header, scrollable content and fixed generation footer. Retrieval failures expose recovery actions immediately beside Generate, with a short explanation and full detail retained in Copy log. The normal scan limit is imposed by Hugging Face and cannot be removed by reducing the requested row count. Direct file reading retains the existing transfer and decode limits; sample-only exports remain explicit and may contain shortened cells.
