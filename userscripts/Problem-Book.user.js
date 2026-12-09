@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pocket – Dataset Problem Book
 // @namespace    https://github.com/JadanPoll/Study.Specification_Problem_Book
-// @version      0.2.2
+// @version      0.2.3
 // @description  Map Hugging Face and Kaggle dataset fields into navigable problem books; export HTML and JSON.
 // @match        https://huggingface.co/*
 // @match        https://www.kaggle.com/datasets/*
@@ -16,7 +16,7 @@
 
 (async function main(core){
   'use strict';
-  const VERSION='0.2.2', API='https://datasets-server.huggingface.co/';
+  const VERSION='0.2.3', API='https://datasets-server.huggingface.co/';
   const kaggle=/(^|\.)kaggle\.com$/.test(location.hostname);
   const platform=kaggle?'kaggle':'huggingface';
   const route=()=>{
@@ -69,7 +69,8 @@
     const mountedHost=host;
     const shadow=host.attachShadow({mode:'open'}), session=generation;
     const active=()=>session===generation&&mountedHost.isConnected;
-    const css=`:host{all:initial;color:#18313b;font:13px/1.4 system-ui}*{box-sizing:border-box}button,select,input{font:inherit;color:#18313b;background:#fff;border:1px solid #bdcbd0;border-radius:7px;padding:7px;min-height:34px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.pill,.primary{background:#183d49;color:white;border-color:#183d49}.pill{border-radius:999px;padding:9px 15px;box-shadow:0 3px 15px #0003}.panel{width:min(440px,calc(100vw - 24px));max-height:min(78vh,710px);max-height:min(78dvh,710px);overflow:auto;background:#fff;border:1px solid #c4d0d4;border-radius:12px;padding:12px;box-shadow:0 5px 30px #0003;overscroll-behavior:contain}.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.head{justify-content:space-between}.grow{flex:1;min-width:0}.muted{color:#637781;font-size:11px;overflow-wrap:anywhere}.status{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.err{color:#a13b32}label{display:block;margin:8px 0 3px;font-size:11px;color:#536b75}select,input{max-width:100%}.wide{width:100%}.field{border-top:1px solid #e1e7e9;padding:6px 0}.sample{font:11px/1.35 monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65px;overflow:auto;color:#536b75;margin:3px 0}.preview{background:#f3f6f7;border-radius:8px;padding:8px;max-height:210px;overflow:auto}.preview pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0 8px;font:12px/1.4 system-ui}.preview b{font-size:11px;color:#536b75}details{margin:8px 0}summary{cursor:pointer;font-weight:600}a{color:#216b75}hr{border:0;border-top:1px solid #e1e7e9;margin:10px 0}[hidden]{display:none!important}.panel.focus{width:100%;max-height:none;height:100%;border-radius:0;border:0;box-shadow:none;padding:18px max(18px,calc((100% - 880px)/2));font-size:15px}.focus .preview{max-height:45vh}.head{padding:4px 0}.sticky-header{position:sticky;top:-12px;background:#fff;z-index:2;padding:5px 0;border-bottom:1px solid #e1e7e9}.dataset-name{overflow-wrap:anywhere}.status{font-size:12px;max-height:5.6em;overflow:auto;margin:5px 0}.section{margin:0;padding:9px 0;border-bottom:1px solid #e1e7e9}.section summary{overflow-wrap:anywhere}.subdetails{margin:6px 0}.icon{font-size:19px;width:36px;height:36px;min-height:36px;padding:0}.sample{font:11px/1.3 system-ui;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-height:none}.field{padding:5px 0}.field select{max-width:49%}.headless{justify-content:space-between;margin-bottom:6px}.preview{max-height:240px}.answer{width:100%;margin-top:6px;color:#216b75}.actions{position:sticky;bottom:-12px;background:#fff;z-index:2;border-top:1px solid #dce5e7;padding:8px 0 5px}.action-row{align-items:end}.count-control{width:110px}.count-control label{margin:0 0 3px}.count-control input{width:100%}.action-row .primary{flex:1;min-height:38px;font-weight:600}.actions a{display:inline-block;padding:5px 0}.actions a:first-child{font-weight:600}.needs-mapping{color:#a13b32}.inline-action{display:block;margin-top:5px;min-height:30px;font-size:11px}.focus .sticky-header{top:-18px}.focus .actions{bottom:-18px}.focus .preview{max-height:45vh}.focus .field select{min-width:150px}.focus .section{padding:12px 0}`;
+    const css=`:host{all:initial;color:#18313b;font:13px/1.4 system-ui}*{box-sizing:border-box}button,select,input{font:inherit;color:#18313b;background:#fff;border:1px solid #bdcbd0;border-radius:7px;padding:7px;min-height:34px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.pill,.primary{background:#183d49;color:white;border-color:#183d49}.pill{border-radius:999px;padding:9px 15px;box-shadow:0 3px 15px #0003}.panel{width:min(440px,calc(100vw - 24px));max-height:min(78vh,710px);max-height:min(78dvh,710px);overflow:auto;background:#fff;border:1px solid #c4d0d4;border-radius:12px;padding:12px;box-shadow:0 5px 30px #0003;overscroll-behavior:contain}.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.head{justify-content:space-between}.grow{flex:1;min-width:0}.muted{color:#637781;font-size:11px;overflow-wrap:anywhere}.status{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.err{color:#a13b32}label{display:block;margin:8px 0 3px;font-size:11px;color:#536b75}select,input{max-width:100%}.wide{width:100%}.field{border-top:1px solid #e1e7e9;padding:6px 0}.sample{font:11px/1.35 monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65px;overflow:auto;color:#536b75;margin:3px 0}.preview{background:#f3f6f7;border-radius:8px;padding:8px;max-height:210px;overflow:auto}.preview pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0 8px;font:12px/1.4 system-ui}.preview b{font-size:11px;color:#536b75}details{margin:8px 0}summary{cursor:pointer;font-weight:600}a{color:#216b75}hr{border:0;border-top:1px solid #e1e7e9;margin:10px 0}[hidden]{display:none!important}.panel.focus{width:100%;max-height:none;height:100%;border-radius:0;border:0;box-shadow:none;padding:18px max(18px,calc((100% - 880px)/2));font-size:15px}.focus .preview{max-height:45vh}.head{padding:4px 0}.sticky-header{position:sticky;top:-12px;background:#fff;z-index:2;padding:5px 0;border-bottom:1px solid #e1e7e9}.dataset-name{overflow-wrap:anywhere}.status{font-size:12px;max-height:5.6em;overflow:auto;margin:5px 0}.section{margin:0;padding:9px 0;border-bottom:1px solid #e1e7e9}.section summary{overflow-wrap:anywhere}.subdetails{margin:6px 0}.icon{font-size:19px;width:36px;height:36px;min-height:36px;padding:0}.sample{font:11px/1.3 system-ui;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-height:none}.field{padding:5px 0}.field select{max-width:49%}.headless{justify-content:space-between;margin-bottom:6px}.preview{max-height:240px}.answer{width:100%;margin-top:6px;color:#216b75}.actions{position:sticky;bottom:-12px;background:#fff;z-index:2;border-top:1px solid #dce5e7;padding:8px 0 5px}.action-row{align-items:end}.count-control{width:110px}.count-control label{margin:0 0 3px}.count-control input{width:100%}.action-row .primary{flex:1;min-height:38px;font-weight:600}.actions a{display:inline-block;padding:5px 0}.actions a:first-child{font-weight:600}.needs-mapping{color:#a13b32}.inline-action{display:block;margin-top:5px;min-height:30px;font-size:11px}.focus .sticky-header{top:-18px}.focus .actions{bottom:-18px}.focus .preview{max-height:45vh}.focus .field select{min-width:150px}.focus .section{padding:12px 0}
+    .panel:not([hidden]){display:flex;flex-direction:column;overflow:hidden;max-height:min(86dvh,760px);padding:0}.sticky-header{position:static;flex:none;padding:8px 12px;z-index:auto}.scroll-body{overflow:auto;min-height:0;overscroll-behavior:contain;padding:0 12px}.actions{position:static;flex:none;z-index:auto;padding:8px 12px 10px}.status{max-height:none;font-size:12px;white-space:normal}.recovery-actions{padding-top:6px}.recovery-actions button{font-size:12px;flex:1}.focus.panel:not([hidden]){max-height:none;padding:0}.focus .sticky-header,.focus .actions,.focus .scroll-body{padding-left:max(18px,calc((100% - 880px)/2));padding-right:max(18px,calc((100% - 880px)/2))}.focus .scroll-body{flex:1}`;
     shadow.append(el('style',{text:css}));
     const pill=el('button',{class:'pill',text:'▤ Book · '+VERSION,title:'Dataset Problem Book',onclick:()=>{pill.hidden=true;panel.hidden=false;if(!loaded&&!busy)load();}});
     const panel=el('div',{class:'panel'});panel.hidden=true;shadow.append(pill,panel);
@@ -85,7 +86,7 @@
     const prev=el('button',{class:'icon',text:'‹','aria-label':'Previous sample',title:'Previous sample',onclick:()=>{if(sampleIndex>0){sampleIndex--;revealAnswer=false;paint();}}});
     const next=el('button',{class:'icon',text:'›','aria-label':'Next sample',title:'Next sample',onclick:()=>{if(sampleIndex+1<samples.length){sampleIndex++;revealAnswer=false;paint();}}});
     const refresh=el('button',{class:'icon',text:'↻','aria-label':'Reload dataset',title:'Reload dataset',onclick:()=>load()});
-    const generate=el('button',{text:'Generate book',class:'primary',onclick:()=>build(false)});
+    const generate=el('button',{text:'Generate book',class:'primary',onclick:()=>build(false,preferDirect)});
     const parquetBook=el('button',{text:'Try direct file reading',title:'Read mapped columns from Parquet shards with bounded transfer and decode budgets',onclick:()=>build(false,true)});parquetBook.hidden=kaggle;
     const previewBook=el('button',{text:'Export available samples only',title:'Export available preview rows only; may contain truncated cells',onclick:()=>build(true)});previewBook.hidden=true;
     const sourceLink=el('a',{href:core.sourceURL(platform,dataset)+(kaggle?'/data':'/tree/main'),target:'_blank',rel:'noopener noreferrer',text:'Dataset files'});
@@ -127,16 +128,26 @@
     const advanced=el('details',{class:'section'},[el('summary',{text:'More options'}),el('label',{text:'Book title'}),title,el('label',{text:'Mapping and AI'}),el('div',{class:'row'},[exportRecipe,importRecipe,contextCopy,importFile]),el('label',{text:'Source and diagnostics'}),el('div',{class:'row'},[sourceLink,copy]),recovery]);
     const closeButton=el('button',{class:'icon',text:'×',title:'Minimize','aria-label':'Minimize',onclick:()=>{focusMode(false);panel.hidden=true;pill.hidden=false;}});
     const header=el('div',{class:'sticky-header'},[el('div',{class:'row head'},[el('b',{text:'Dataset Book'}),el('div',{class:'row'},[el('span',{class:'muted',text:'v'+VERSION}),refresh,focusButton,closeButton])]),el('div',{class:'muted dataset-name',text:dataset}),status]);
-    const actions=el('div',{class:'actions'},[el('div',{class:'row action-row'},[el('div',{class:'count-control'},[el('label',{text:'Max problems'}),limit]),generate,cancel]),outputs]);
-    panel.append(header,sourceDetails,mapDetails,reader,advanced,actions);
-    let revealAnswer=false;
+    const recoveryActions=el('div',{class:'row recovery-actions'});recoveryActions.hidden=true;
+    const sampleFallback=el('button',{text:'Export samples only',onclick:()=>build(true,false)});
+    const retryViewer=el('button',{text:'Retry normal retrieval',onclick:()=>build(false,false)});
+    recoveryActions.append(sampleFallback,retryViewer);
+    const actions=el('div',{class:'actions'},[el('div',{class:'row action-row'},[el('div',{class:'count-control'},[el('label',{text:'Max problems'}),limit]),generate,cancel]),recoveryActions,outputs]);
+    const scrollBody=el('div',{class:'scroll-body'},[sourceDetails,mapDetails,reader,advanced]);
+    panel.append(header,scrollBody,actions);
+    let revealAnswer=false,preferDirect=false;
+    function resetRecovery(){preferDirect=false;generate.textContent='Generate book';recoveryActions.hidden=true;recovery.open=false;}
+    function showRecovery(directFailed){
+      preferDirect=true;generate.textContent=directFailed?'Retry source file':'Read source & generate';recoveryActions.hidden=false;
+      sampleFallback.hidden=!cached.size;
+    }
     let loaded=false,busy=false,cancelled=false,splits=[],samples=[],sampleIndex=0,mapping=[],logs=[],urls=[],partial=false,sourceCount=null,cached=new Map(),sizeBySplit=new Map(),fileData=null,fileVersion=null;
     split.hidden=kaggle;
-    const message=(s,error=false)=>{if(!active())return;status.textContent=s;status.className='status'+(error?' err':'');logs.push(new Date().toISOString()+' '+s);if(logs.length>100)logs.shift();};
+    const message=(s,error=false,detail=s)=>{if(!active())return;status.textContent=s;status.title=detail;status.className='status'+(error?' err':'');logs.push(new Date().toISOString()+' '+detail);if(logs.length>100)logs.shift();};
     function setBusy(v){
       busy=v;for(const n of [config,split,refresh,generate,exportRecipe,importRecipe,limit,title,previewBook,parquetBook,sourceFile,filePath,versionInput,openFile,contextCopy])n.disabled=v;
       for(const n of fieldsBox.querySelectorAll('select'))n.disabled=v;
-      cancel.hidden=!v;generate.disabled=v||!samples.length||!mapping.some(m=>m.role==='Problem');previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled;
+      cancel.hidden=!v;generate.disabled=v||!samples.length||!mapping.some(m=>m.role==='Problem');sampleFallback.disabled=generate.disabled||!cached.size;retryViewer.disabled=generate.disabled;previewBook.disabled=generate.disabled||!cached.size;parquetBook.disabled=generate.disabled;
     }
     function options(node,values,chosen){node.replaceChildren(...values.map(([v,t])=>el('option',{value:v,text:t})));if(values.some(([v])=>v===chosen))node.value=chosen;}
     const selected=()=>splits.filter(s=>s.config===config.value&&(split.value==='*'||s.split===split.value));
@@ -272,7 +283,7 @@
     }
     function fillSplits(chosen='*'){options(split,[['*','All splits in subset'],...splits.filter(s=>s.config===config.value).map(s=>[s.split,s.split])],chosen)}
     async function inspect(){
-      samples=[];sampleIndex=0;revealAnswer=false;mapping=[];partial=false;sourceCount=null;cached=new Map();previewBook.hidden=true;recovery.open=false;paint();clearOutputs();
+      samples=[];sampleIndex=0;revealAnswer=false;mapping=[];partial=false;sourceCount=null;cached=new Map();previewBook.hidden=true;resetRecovery();paint();clearOutputs();
       const found=[],features=[],warnings=[];let total=0,known=true;
       for(const s of selected()){
         if(!active()||cancelled)throw new Error('Cancelled');
@@ -343,8 +354,15 @@
         const meta={schema:1,title:bookTitle,platform,dataset,...(kaggle?{file:fileData.path,version:fileVersion}:{}),config:spec.config,splits:chosen.map(s=>s.split),generatedAt:new Date().toISOString(),notice,stats,missing,truncated,incomplete,acquisition:kaggle?fileData.method:previewOnly?'cached-preview':direct?'direct-parquet':'rows'};
         const basename=(dataset+'-'+spec.config).replace(/[^a-z0-9_-]+/gi,'-')+'-book'+(previewOnly?'-preview':'');
         outputs.append(fileLink(basename+'.html',core.book(items,meta),'text/html;charset=utf-8','↓ Download book'),fileLink(basename+'.json',JSON.stringify({meta,recipe:spec,items},null,2),'application/json','↓ Data JSON'));
-        store();message(`${items.length} records ready. ${notice} Open the HTML and use Print / Save as PDF.`);
-      }catch(e){if(!kaggle&&!cancelled&&!previewOnly){advanced.open=true;recovery.open=true;}message('Generation stopped: '+e.message+' · no partial file exported.'+(!kaggle&&!cancelled&&!previewOnly?' Other retrieval methods are below.':''),true)}finally{if(active())setBusy(false)}
+        store();resetRecovery();mapDetails.open=false;message(`${items.length} problems ready${previewOnly?' · sample edition':incomplete?' · limited edition':''}.${truncated?' '+truncated+' shortened rows.':''}`,false,notice);
+      }catch(e){
+        if(!kaggle&&!cancelled&&!previewOnly){
+          showRecovery(direct);mapDetails.open=false;sourceDetails.open=false;
+          const msg=String(e.message||e);
+          const short=/scan size limit exceeded/i.test(msg)?'Hugging Face cannot read these large row groups. Try reading the source file below.':/decode budget|transfer budget|range exceeds/i.test(msg)?'Source file exceeds the browser safety budget. Export samples or choose another dataset.':(direct?'Source read failed: ':'Retrieval failed: ')+msg.split('\n')[0].slice(0,150);
+          message(short,true,'Generation stopped: '+msg+' · no partial file exported.');
+        }else message(cancelled?'Cancelled. No book exported.':'Generation stopped: '+e.message,true);
+      }finally{if(active())setBusy(false)}
     }
     paint();setBusy(false);
   };
