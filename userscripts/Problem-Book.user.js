@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pocket – Dataset Problem Book
 // @namespace    https://github.com/JadanPoll/Study.Specification_Problem_Book
-// @version      0.2.5
+// @version      0.2.6
 // @description  Map Hugging Face and Kaggle dataset fields into navigable problem books; export HTML and JSON.
 // @match        https://huggingface.co/*
 // @match        https://www.kaggle.com/datasets/*
@@ -16,7 +16,7 @@
 
 (async function main(core){
   'use strict';
-  const VERSION='0.2.5', API='https://datasets-server.huggingface.co/';
+  const VERSION='0.2.6', API='https://datasets-server.huggingface.co/';
   const kaggle=/(^|\.)kaggle\.com$/.test(location.hostname);
   const platform=kaggle?'kaggle':'huggingface';
   const route=()=>{
@@ -736,11 +736,34 @@
   function makeRichRenderer(katex,MarkdownIt){
     const md=new MarkdownIt({html:false,linkify:false,typographer:false,breaks:true});
     md.disable(['image','link','autolink']);
-    function math(tex,displayMode){
-      const fallback=()=>'<span class="math-fallback">'+esc((displayMode?'$$':'$')+tex+(displayMode?'$$':'$'))+'</span>';
+    function math(tex,displayMode,raw){
+      const fallback=()=>'<span class="math-fallback" title="Source notation; could not render">'+esc(raw??((displayMode?'$$':'$')+tex+(displayMode?'$$':'$')))+'</span>';
       if(tex.length>12000)return fallback();
-      try{return katex.renderToString(tex,{output:'mathml',displayMode,throwOnError:true,trust:false,strict:'ignore',maxExpand:250,maxSize:20});}
+      let expression=tex.trim();
+      // Some dataset cells contain a second layer of escaping. Only repair
+      // consistently doubled command escapes in inline expressions, never
+      // alignment environments or mixed escaping (where \\ can be deliberate).
+      const doubleCommands=expression.match(/\\\\(?:[a-zA-Z]+|[{},;:!%])/g)??[];
+      const singleCommands=/(^|[^\\])\\(?:[a-zA-Z]+|[{},;:!%])/.test(expression);
+      if(!displayMode&&doubleCommands.length>=2&&!singleCommands&&!/\\(?:begin|end)\b|&|\\\\\s|\\\\\\\\/.test(expression)){
+        expression=expression.replace(/\\\\(?=[a-zA-Z{},;:!%])/g,'\\');
+      }
+      try{return katex.renderToString(expression,{output:'mathml',displayMode,throwOnError:true,trust:false,strict:'ignore',maxExpand:250,maxSize:20});}
       catch{return fallback();}
+    }
+    // Brace-aware delimiter search follows KaTeX's auto-render
+    // contrib/auto-render/splitAtDelimiters.ts (MIT), adapted to Markdown tokens.
+    function inlineEnd(src,from,close){
+      let depth=0;
+      for(let i=from;i<src.length;i++){
+        const ch=src[i];
+        if(ch==='\n'||ch==='\x60')return -1;
+        if(depth<=0&&src.startsWith(close,i))return i;
+        if(ch==='\\')i++;
+        else if(ch==='{')depth++;
+        else if(ch==='}')depth--;
+      }
+      return -1;
     }
     function closeAt(src,from,close){
       for(let p=src.indexOf(close,from);p>=0;p=src.indexOf(close,p+close.length)){
@@ -754,14 +777,23 @@
       const pair=src.startsWith('$$',p)?['$$','$$',true]:src.startsWith('\\[',p)?['\\[','\\]',true]:src.startsWith('\\(',p)?['\\(','\\)',false]:src[p]==='$'?['$','$',false]:null;
       if(!pair)return false;
       const [open,close,displayMode]=pair,start=p+open.length;
-      if(open==='$'&&(!src[start]||/\s/.test(src[start])))return false;
-      const end=closeAt(src,start,close);
+      const end=inlineEnd(src,start,close);
       if(end<=start)return false;
-      if(open==='$'&&(/\s/.test(src[end-1])||/\d/.test(src[end+1]||'')||/[\n\x60]/.test(src.slice(start,end))))return false;
-      if(!silent){const token=state.push('pbg_math','',0);token.content=src.slice(start,end);token.meta={displayMode};}
+      const content=src.slice(start,end),trimmed=content.trim();
+      if(!trimmed)return false;
+      if(open==='$'){
+        // Preserve ordinary currency and code while permitting common
+        // dataset notation such as $ x $, $ Re_x $, and $ 3 + 4 $.
+        if(/\d/.test(src[end+1]||''))return false;
+        if(content!==trimmed){
+          const mathSignal=/[\\_^=+*/<>{}−-]/.test(trimmed)||/^(?:[a-zA-Z]|\d+(?:\.\d+)?)$/.test(trimmed);
+          if(!mathSignal)return false;
+        }
+      }
+      if(!silent){const token=state.push('pbg_math','',0);token.content=content;token.meta={displayMode,raw:src.slice(p,end+close.length)};}
       state.pos=end+close.length;return true;
     });
-    md.renderer.rules.pbg_math=(tokens,i)=>math(tokens[i].content,tokens[i].meta.displayMode);
+    md.renderer.rules.pbg_math=(tokens,i)=>math(tokens[i].content,tokens[i].meta.displayMode,tokens[i].meta.raw);
     md.block.ruler.before('fence','pbg_display',(state,startLine,endLine,silent)=>{
       const from=state.bMarks[startLine]+state.tShift[startLine];
       const first=state.src.slice(from,state.eMarks[startLine]);
