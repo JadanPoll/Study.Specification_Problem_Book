@@ -18,8 +18,8 @@ TYPO_FIXES: tuple[tuple[str, str], ...] = (
     (r"\dfrac", r"\frac"),
 )
 
-DISPLAY_MATH_RE = re.compile(r"\$\$([\s\S]*?)\$\$|\\\[([\s\S]*?)\\\]")
-INLINE_MATH_RE = re.compile(r"(?<!\$)\$(?!\$)([^$\n]+?)(?<!\$)\$(?!\$)|\\\(([\s\S]*?)\\\)")
+DISPLAY_MATH_RE = re.compile(r"(?<!\\)\$\$([\s\S]*?)(?<!\\)\$\$|\\\[([\s\S]*?)\\\]")
+INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?!\$)([^$\n]+?)(?<![\\$])\$(?!\$)|\\\(([\s\S]*?)\\\)")
 LONG_TOKEN_RE = re.compile(r"[A-Za-z0-9_./:-]{36,}")
 ABS_WIN_PATH_RE = re.compile(r"^[A-Za-z]:\\.+?\\([^\\]+)$")
 

@@ -246,7 +246,13 @@ def _render_book_tex(
     """Render a LaTeX edition with overfull-box guards and margin glossaries."""
     def esc(s: str) -> str:
         import re as _re
-        text = str(s)
+        text = str(s).replace("？", "?")
+        text = _re.sub(
+            r"\[asy\][\s\S]*?\[/asy\]",
+            lambda _m: r"\par{\small\color{gray}[Asymptote diagram omitted in TeX edition; see source dataset.]}\par",
+            text,
+            flags=_re.I,
+        )
         text = _re.sub(r"(?<!\\)&", r"\\&", text)
         text = _re.sub(r"(?<!\\)#", r"\\#", text)
         text = _re.sub(r"(?<!\\)%", r"\\%", text)
@@ -264,7 +270,7 @@ def _render_book_tex(
     parts = [
         r"\documentclass[10pt]{article}",
         r"\usepackage[margin=0.8in,marginparwidth=1.35in]{geometry}",
-        r"\usepackage{amsmath,amssymb,amsfonts,mathtools,hyperref,microtype,xcolor}",
+        r"\usepackage{amsmath,amssymb,amsfonts,mathrsfs,mathtools,hyperref,microtype,xcolor}",
         r"\setlength{\parindent}{0pt}",
         r"\emergencystretch=1.5em",
         rf"\title{{{title}}}",
