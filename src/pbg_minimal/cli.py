@@ -24,7 +24,15 @@ if str(HERE) not in sys.path:
 
 from concepts import lift, strong  # noqa: E402
 from cross_link import link_editions, load_edition_file, render_cross_links_html  # noqa: E402
-from dag import build_concept_dag, load_wiki_graph, order_problems_by_dag, render_knowledge_map_svg  # noqa: E402
+from dag import (  # noqa: E402
+    build_concept_dag,
+    build_formula_index,
+    disambiguate_by_cooccurrence,
+    load_wiki_graph,
+    match_formulas,
+    order_problems_by_dag,
+    render_knowledge_map_svg,
+)
 from entropy import cluster_drill_variants, estimate_complexity, select_spanning_curriculum  # noqa: E402
 from glossary import build_margin_glossary, render_margin_callout_html, render_margin_callout_tex  # noqa: E402
 from latex_audit import audit_records, render_audit_html  # noqa: E402
@@ -39,10 +47,13 @@ def _extract_concepts_by_index(
 ) -> list[list[str]]:
     """Assign evidenced concept keys (and optional wiki page IDs) to each record.
 
-    Reuses wikipedia.phrase_pattern() for word-boundary matching against cached
-    Wikipedia graph titles to prevent substring false positives.
+    Combines three deterministic, zero-LLM signals:
+    1) ``wikipedia.phrase_pattern()`` word-boundary title matching.
+    2) IDF-weighted LaTeX operator skeleton matching against cached formulas.
+    3) 1-hop neighbor co-occurrence disambiguation for polysemous titles.
     """
     pages = (wiki_graph or {}).get("pages") or {}
+    formula_idx = build_formula_index(wiki_graph)
     title_patterns: list[tuple[Any, str]] = []
     title_to_id: dict[str, str] = {}
     for pid, p in pages.items():
@@ -73,6 +84,9 @@ def _extract_concepts_by_index(
         for pat, pid in title_patterns:
             if pat.search(haystack):
                 keys.add(pid)
+        for hit in match_formulas(haystack, formula_idx):
+            keys.add(hit["page_id"])
+        keys, _ = disambiguate_by_cooccurrence(keys, wiki_graph)
         out.append(sorted(keys))
     return out
 

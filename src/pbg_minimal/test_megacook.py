@@ -275,6 +275,67 @@ class AlgorithmUpgradeTests(unittest.TestCase):
         self.assertGreaterEqual(report["cross_edition_bridges"], 1)
 
 
+class KnowledgeGraphHeuristicTests(unittest.TestCase):
+    def test_lead_definition_asymmetry_and_ignored_sections(self) -> None:
+        graph = {
+            "pages": {
+                "wiki:a": {"id": "wiki:a", "title": "Eigenvalue", "url": ""},
+                "wiki:b": {"id": "wiki:b", "title": "Linear map", "url": ""},
+                "wiki:c": {"id": "wiki:c", "title": "Quantum mechanics", "url": ""},
+            },
+            "edges": [
+                # Eigenvalue's lead definition cites Linear map => Linear map precedes Eigenvalue.
+                {"source": "wiki:a", "target": "wiki:b", "section_path": ["Introduction"]},
+                # 'See also' link must be excluded from prerequisite ordering.
+                {"source": "wiki:c", "target": "wiki:a", "section_path": ["See also"]},
+            ],
+        }
+        dag = build_concept_dag(graph, {"wiki:a": 5, "wiki:b": 1, "wiki:c": 2})
+        order = dag["bootstrapping_order"]
+        self.assertLess(order.index("wiki:b"), order.index("wiki:a"))
+        self.assertEqual(dag["edge_count"], 1)
+        self.assertEqual(dag["edges"][0]["kind"], "lead_definition")
+
+    def test_formula_skeleton_matching_idf(self) -> None:
+        from dag import build_formula_index, match_formulas
+
+        graph = {
+            "pages": {
+                "wiki:mod": {"id": "wiki:mod", "title": "Modular arithmetic", "formulas": [{"tex": r"a \equiv b \pmod{m}"}, {"tex": r"\frac{a}{b}"}]},
+                "wiki:det": {"id": "wiki:det", "title": "Determinant", "formulas": [{"tex": r"\det(A) = \sum \frac{1}{n}"}]},
+                "wiki:frac": {"id": "wiki:frac", "title": "Fraction", "formulas": [{"tex": r"\frac{p}{q}"}]},
+            },
+            "edges": [],
+        }
+        fidx = build_formula_index(graph)
+        # Never mentions "Modular arithmetic" in English, only LaTeX operators.
+        hits = match_formulas(r"Show that $7^4 \equiv 1 \pmod{5}$.", fidx)
+        self.assertTrue(hits)
+        self.assertEqual(hits[0]["page_id"], "wiki:mod")
+        # Ubiquitous \frac alone should not emit a false positive.
+        self.assertEqual(match_formulas(r"Simplify $\frac{1}{2}$.", fidx), [])
+
+    def test_1hop_neighbor_cooccurrence_disambiguation(self) -> None:
+        from dag import disambiguate_by_cooccurrence
+
+        graph = {
+            "pages": {
+                "wiki:fm": {"id": "wiki:fm", "title": "Field (mathematics)"},
+                "wiki:fp": {"id": "wiki:fp", "title": "Field (physics)"},
+                "wiki:ring": {"id": "wiki:ring", "title": "Ring (mathematics)"},
+            },
+            "edges": [
+                {"source": "wiki:fm", "target": "wiki:ring"},
+            ],
+        }
+        kept, decisions = disambiguate_by_cooccurrence({"wiki:fm", "wiki:fp", "wiki:ring"}, graph)
+        self.assertIn("wiki:fm", kept)
+        self.assertNotIn("wiki:fp", kept)
+        self.assertEqual(len(decisions), 1)
+        self.assertEqual(decisions[0]["dropped"], ["wiki:fp"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
 
