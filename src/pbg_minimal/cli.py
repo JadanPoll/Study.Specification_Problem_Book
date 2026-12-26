@@ -245,14 +245,17 @@ def _render_book_tex(
 ) -> tuple[str, dict[str, int]]:
     """Render a LaTeX edition with overfull-box guards and margin glossaries."""
     def esc(s: str) -> str:
-        return (
-            str(s)
-            .replace("&", r"\&")
-            .replace("#", r"\#")
-            .replace("%", r"\%")
-        )
+        import re as _re
+        text = str(s)
+        text = _re.sub(r"(?<!\\)&", r"\\&", text)
+        text = _re.sub(r"(?<!\\)#", r"\\#", text)
+        text = _re.sub(r"(?<!\\)%", r"\\%", text)
+        return text
 
-    title = esc(str(meta.get("title", "Specification Problem Book")))
+    def esc_id(s: str) -> str:
+        return esc(s).replace("_", r"\_\allowbreak{}")
+
+    title = esc_id(str(meta.get("title", "Specification Problem Book")))
     by_idx_gloss = glossary.get("by_problem_index") or {}
     total_repairs = 0
     total_wrapped = 0
@@ -276,7 +279,7 @@ def _render_book_tex(
         total_breaks += sanitized["soft_break_count"]
         margin_tex = " ".join(render_margin_callout_tex(e) for e in by_idx_gloss.get(str(idx), [])[:1])
         parts.append(
-            f"\\subsection*{{Problem {pos} ({esc(str(rec.get('source_id', idx)))})}}\n"
+            f"\\subsection*{{Problem {pos} ({esc_id(str(rec.get('source_id', idx)))})}}\n"
             f"{margin_tex}{sanitized['text']}\n\\par\\medskip\n"
         )
     parts.append(r"\end{document}" + "\n")
@@ -299,14 +302,10 @@ def _try_compile_pdf(
     audit_report: dict[str, Any] | None = None,
 ) -> str:
     """Compile PDF via tectonic/pdflatex if available, else ReportLab raw-TeX fallback."""
-    if shutil.which("tectonic"):
-        cmd = ["tectonic", "--outdir", str(out_dir), str(tex_path)]
-    elif shutil.which("pdflatex"):
-        cmd = ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "-output-directory", str(out_dir), str(tex_path)]
-    else:
+    def _fallback(reason: str) -> str:
         if records is not None and reading_order is not None and curriculum is not None and meta is not None:
             from pdf_fallback import render_pdf
-            return render_pdf(
+            status = render_pdf(
                 out_dir / "book.pdf",
                 meta=meta,
                 records=records,
@@ -316,12 +315,20 @@ def _try_compile_pdf(
                 complexity_scores=complexity_scores,
                 audit_report=audit_report,
             )
-        return "skipped: neither tectonic nor pdflatex available (install tectonic/pdflatex or reportlab)"
+            return f"{status} [{reason}]"
+        return f"skipped: {reason}"
+
+    if shutil.which("tectonic"):
+        cmd = ["tectonic", "--outdir", str(out_dir), str(tex_path)]
+    elif shutil.which("pdflatex"):
+        cmd = ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "-output-directory", str(out_dir), str(tex_path)]
+    else:
+        return _fallback("no tectonic/pdflatex installed")
     res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
     if res.returncode == 0:
         return "compiled"
     (out_dir / "latex_error.log").write_bytes(res.stdout)
-    return "failed: see latex_error.log"
+    return _fallback("tex failed; see latex_error.log")
 
 
 def cmd_build(args: argparse.Namespace) -> int:
