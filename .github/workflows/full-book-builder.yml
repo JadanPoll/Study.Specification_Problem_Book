@@ -1,0 +1,128 @@
+name: Build Full Problem Book (HF Dataset)
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: 'Hugging Face dataset ID (e.g. xw27/scibench, HuggingFaceH4/MATH-500)'
+        required: true
+        default: 'xw27/scibench'
+      config:
+        description: 'Dataset config / subset'
+        required: true
+        default: 'default'
+      split:
+        description: 'Dataset split (e.g. train, test)'
+        required: true
+        default: 'train'
+      limit:
+        description: 'Max rows to fetch (0 = full dataset)'
+        required: false
+        default: '0'
+      title:
+        description: 'Optional book title override'
+        required: false
+        default: ''
+      curriculum_budget:
+        description: 'Spanning core curriculum size'
+        required: false
+        default: '25'
+      install_tectonic:
+        description: 'Install Tectonic for typeset LaTeX PDF compilation'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-book:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python PDF dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Install Tectonic (optional)
+        if: ${{ inputs.install_tectonic }}
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://drop-sh.fullyjustified.net | sh
+          echo "$PWD" >> "$GITHUB_PATH"
+          if [ -x "$HOME/.local/bin/tectonic" ]; then echo "$HOME/.local/bin" >> "$GITHUB_PATH"; fi
+
+      - name: Fetch dataset from Hugging Face datasets-server
+        env:
+          HF_DATASET: ${{ inputs.dataset }}
+          HF_CONFIG: ${{ inputs.config }}
+          HF_SPLIT: ${{ inputs.split }}
+          HF_LIMIT: ${{ inputs.limit }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, time, urllib.parse, urllib.request
+
+          ds = os.environ["HF_DATASET"].strip()
+          cfg = os.environ["HF_CONFIG"].strip()
+          sp = os.environ["HF_SPLIT"].strip()
+          limit = int(os.environ.get("HF_LIMIT") or "0")
+
+          rows = []
+          offset = 0
+          while True:
+              if limit > 0 and offset >= limit:
+                  break
+              length = 100 if limit <= 0 else min(100, limit - offset)
+              params = urllib.parse.urlencode({
+                  "dataset": ds, "config": cfg, "split": sp,
+                  "offset": offset, "length": length,
+              })
+              url = f"https://datasets-server.huggingface.co/rows?{params}"
+              for attempt in range(4):
+                  try:
+                      req = urllib.request.Request(url, headers={"User-Agent": "PBG-Actions/1.0"})
+                      with urllib.request.urlopen(req, timeout=30) as resp:
+                          data = json.loads(resp.read().decode("utf-8"))
+                      break
+                  except Exception as exc:
+                      if attempt == 3:
+                          raise
+                      time.sleep(2 ** attempt)
+              batch = [x["row"] for x in (data.get("rows") or []) if isinstance(x, dict) and isinstance(x.get("row"), dict)]
+              if not batch:
+                  break
+              rows.extend(batch)
+              offset += len(batch)
+              if len(batch) < length:
+                  break
+              time.sleep(0.15)
+
+          out = pathlib.Path("tmp_dataset.json")
+          out.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+          print(f"Fetched {len(rows)} rows from {ds} ({cfg}/{sp}) -> {out}")
+          PY
+
+      - name: Compile problem book (PDF + HTML + audit + DAG)
+        env:
+          PYTHONPATH: src
+          BOOK_TITLE: ${{ inputs.title }}
+          HF_DATASET: ${{ inputs.dataset }}
+          BUDGET: ${{ inputs.curriculum_budget }}
+        run: |
+          TITLE="${BOOK_TITLE:-${HF_DATASET} Problem Book}"
+          python -m pbg_minimal.cli build \
+            --input tmp_dataset.json \
+            --out out/book \
+            --title "$TITLE" \
+            --curriculum-budget "$BUDGET"
+
+      - name: Upload built book artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: problem-book-${{ github.run_id }}
+          path: out/book/
+          retention-days: 30
