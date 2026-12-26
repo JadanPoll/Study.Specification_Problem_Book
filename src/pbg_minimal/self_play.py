@@ -265,6 +265,7 @@ def run_self_play(out_root: str | pathlib.Path | None = None, online: bool = Fal
                 "--input", str(data_path),
                 "--wiki-graph", str(graph_path),
                 "--out", str(suite_dir / "book"),
+                "--title", f"{name} Problem Book",
                 "--curriculum-budget", str(budget),
                 "--no-pdf",
             ])

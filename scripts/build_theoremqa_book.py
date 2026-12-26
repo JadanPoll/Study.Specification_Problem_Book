@@ -4,6 +4,7 @@ HERE=pathlib.Path(__file__).resolve().parent
 ROOT=HERE.parent if HERE.name=='scripts' else HERE
 sys.path.insert(0,str(ROOT/'src'/'pbg_minimal' if (ROOT/'src'/'pbg_minimal').is_dir() else ROOT/'pbg_minimal'))
 from build import analyze
+from tex_layout import repair_math_fragment
 from PIL import Image
 from reportlab.pdfgen import canvas
 from reportlab.lib.colors import HexColor
@@ -44,23 +45,12 @@ def normal(s):
  return ''.join(UNICODE.get(c,c) for c in unicodedata.normalize('NFC',s)).replace('\r\n','\n')
 def math(s,rid):
  s=normal(s).replace('%',r'\%')
- for old,new in {r'\infy':r'\infty',r'\tims':r'\times',r'\athrm':r'\mathrm',r'\leT':r'\le T'}.items():
-  if old in s:repairs.append({'id':rid,'kind':'source_math_command_typo','from':old,'to':new});s=s.replace(old,new)
  if r'\begin{' in s:
   repaired=re.sub(r'(?<!\\)\\(?=\s*[0-9-])',lambda m:r'\\',s)
   if repaired!=s:repairs.append({'id':rid,'kind':'repaired_array_row_separator'});s=repaired
  s=re.sub(r'(?<!\\)\binfty\b',r'\\infty',s)
- # \\ensuremath in math mode is valid; remove redundant wrappers for cleaner TeX.
- s=s.replace('\\tfrac','\\frac').replace('\\dfrac','\\frac')
- balance=0;fixed=[]
- for token in re.findall(r'\\[{}]|.',s,re.S):
-  if token=='{':balance+=1;fixed.append(token)
-  elif token=='}':
-   if balance:balance-=1;fixed.append(token)
-   else:fixed.append(r'\}');repairs.append({'id':rid,'kind':'escaped_literal_closing_brace'})
-  else:fixed.append(token)
- s=''.join(fixed)
- if balance>0:s+='}'*balance;repairs.append({'id':rid,'kind':'closed_math_braces','count':balance})
+ s,frag_repairs=repair_math_fragment(s)
+ for r in frag_repairs:repairs.append({'id':rid,**r})
  return s
 
 def prose(s):

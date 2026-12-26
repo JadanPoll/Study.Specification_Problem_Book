@@ -30,6 +30,7 @@ from glossary import build_margin_glossary, render_margin_callout_html, render_m
 from latex_audit import audit_records, render_audit_html  # noqa: E402
 from recipe import load_bundle  # noqa: E402
 from tex_layout import sanitize_tex_block, sanitize_validation_report  # noqa: E402
+from wikipedia import phrase_pattern  # noqa: E402
 
 
 def _extract_concepts_by_index(
@@ -38,13 +39,11 @@ def _extract_concepts_by_index(
 ) -> list[list[str]]:
     """Assign evidenced concept keys (and optional wiki page IDs) to each record.
 
-    Uses strict word-boundary matching against cached Wikipedia graph titles to
-    prevent substring false positives (e.g. 'range' inside 'orange').
+    Reuses wikipedia.phrase_pattern() for word-boundary matching against cached
+    Wikipedia graph titles to prevent substring false positives.
     """
-    import re
-
     pages = (wiki_graph or {}).get("pages") or {}
-    title_patterns: list[tuple[re.Pattern[str], str]] = []
+    title_patterns: list[tuple[Any, str]] = []
     title_to_id: dict[str, str] = {}
     for pid, p in pages.items():
         title = str(p.get("title") or "").strip()
@@ -52,15 +51,20 @@ def _extract_concepts_by_index(
             continue
         title_to_id[title.casefold()] = pid
         if len(title) >= 4:
-            words = re.findall(r"[^\W_]+", title.casefold(), re.UNICODE)
-            if words:
-                pat = re.compile(r"(?<!\w)" + r"[\s\-–]+".join(re.escape(w) for w in words) + r"(?:s)?(?!\w)", re.I)
+            pat = phrase_pattern(title)
+            if pat is not None:
                 title_patterns.append((pat, pid))
 
     out: list[list[str]] = []
     for rec in records:
         ir = lift({"problem": rec.get("problem", ""), "solution": rec.get("solution", "")})
         keys = set(strong(ir))
+        # Programming prompts routinely say "Write a function to...", which is
+        # not the mathematical concept Algebra > Functions.
+        if (rec.get("code") or rec.get("tests")) and "functions" in keys:
+            prob_low = str(rec.get("problem") or "").casefold()
+            if "write a function" in prob_low or "write a python function" in prob_low:
+                keys.discard("functions")
         topic = str(rec.get("topic") or "").strip()
         if topic:
             wiki_id = title_to_id.get(topic.casefold())
@@ -100,30 +104,44 @@ def _render_book_html(
         comp_meta = f" · complexity {comp_val:.1f}" if comp_val is not None else ""
         notes = "".join(render_margin_callout_html(e) for e in by_idx_gloss.get(str(idx), []))
         topic_line = f" · {html.escape(rec['topic'])}" if rec.get("topic") else ""
-        has_ans = bool(rec.get("solution") or rec.get("answer"))
+        has_ans = bool(rec.get("solution") or rec.get("answer") or rec.get("code"))
         ans_link = f' · <a href="#a{pos}">Answer</a>' if has_ans else ""
         if concepts_by_index and idx < len(concepts_by_index):
             for c_key in concepts_by_index[idx]:
                 inverted_index[c_key].append(pos)
         prob_html = html.escape(rec.get("problem", "")).replace("\n", "<br>")
+        extra_prob_parts = []
+        if rec.get("support"):
+            extra_prob_parts.append(f'<div class="meta-block"><strong>Support:</strong> {html.escape(rec["support"]).replace(chr(10), "<br>")}</div>')
+        if rec.get("choices"):
+            choices_txt = "\n".join(str(c) for c in rec["choices"])
+            extra_prob_parts.append(f'<pre class="code-block">{html.escape(choices_txt)}</pre>')
+        if rec.get("tests"):
+            tests_txt = "\n".join(str(t) for t in rec["tests"])
+            extra_prob_parts.append(f'<div class="block-label">Tests</div><pre class="code-block">{html.escape(tests_txt)}</pre>')
         articles.append(
             f'<article id="q{pos}" class="problem-row">'
             f'<div class="problem-main">'
             f'<h3>Problem {pos} <span class="pid">({html.escape(pid)})</span> {badge}</h3>'
             f'<div class="meta">Source row {rec.get("provenance", {}).get("row", idx)}{topic_line}{comp_meta}{ans_link}</div>'
             f'<div class="body">{prob_html}</div>'
+            f'{"".join(extra_prob_parts)}'
             f'</div>'
             f'<div class="problem-margin">{notes}</div>'
             f'</article>'
         )
         if has_ans:
-            sol_html = html.escape(rec.get("solution", "")).replace("\n", "<br>")
-            fin_html = f'<div class="final-ans"><strong>Final answer:</strong> {html.escape(rec["answer"])}</div>' if rec.get("answer") else ""
+            sol_html = html.escape(rec.get("solution", "")).replace("\n", "<br>") if rec.get("solution") else ""
+            code_html = (
+                f'<div class="block-label">Reference Code</div><pre class="code-block">{html.escape(rec["code"])}</pre>'
+                if rec.get("code") else ""
+            )
+            fin_html = f'<div class="final-ans"><strong>Final answer:</strong> {html.escape(rec["answer"]).replace(chr(10), "<br>")}</div>' if rec.get("answer") else ""
             answers.append(
                 f'<article id="a{pos}" class="answer-row">'
                 f'<h3>Answer {pos} <span class="pid">({html.escape(pid)})</span></h3>'
                 f'<div class="meta"><a href="#q{pos}">Return to problem</a></div>'
-                f'{fin_html}<div class="body">{sol_html}</div></article>'
+                f'{fin_html}{f"<div class={chr(39)}body{chr(39)}>{sol_html}</div>" if sol_html else ""}{code_html}</article>'
             )
 
     index_items = []
@@ -154,6 +172,9 @@ def _render_book_html(
         f".mg-sections{{color:#637781;font-size:11px;margin:2px 0}}.mg-formula code{{font:11px/1.3 ui-monospace,monospace;word-break:break-word}}"
         f".answer-row{{padding:14px 0;border-bottom:1px solid #e1e7e9}}.final-ans{{margin-bottom:6px}}"
         f".concept-index{{columns:2 260px;column-gap:28px;font:13px/1.7 system-ui,sans-serif;padding-left:18px}}"
+        f".code-block{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f7;border:1px solid #dce5e7;border-radius:6px;padding:10px 12px;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;margin:6px 0 0}}"
+        f".block-label{{font:600 11px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:#536b75;margin-top:10px}}"
+        f".meta-block{{margin-top:8px;font-size:14px;color:#2c4652}}"
         f"@media(max-width:780px){{.problem-row{{grid-template-columns:1fr}}}}"
         f"@media print{{body{{max-width:none;padding:0;font-size:10.5pt}}.cover{{break-after:page}}#answers{{break-before:page}}.problem-row,.answer-row{{break-inside:avoid}}a{{text-decoration:none}}}}"
         f"</style></head><body>"
