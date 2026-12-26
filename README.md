@@ -107,7 +107,34 @@ The new library-dependent routes use lazy CDN imports. Their actual loading and 
 
 The browser edition is a standalone first integration, not a replacement for the three validated Python builders. It does not yet perform Wikipedia enrichment, inferred topic classification, mathematical typesetting, offline asset recovery, or independent answer/test validation. Hugging Face uses public viewer-ready datasets. Kaggle supports individual CSV, TSV, JSON and JSONL files, either through the selected-file download endpoint or local import. OpenML is a future adapter. Exported image URLs may expire, and source revisions are not pinned.
 
-See [userscript source](userscripts/Problem-Book.user.js). Core checks: `node --test userscripts/Problem-Book.test.cjs`.
+See [userscript source](userscripts/Problem-Book.user.js) (v0.2.7 adds content-based column role sniffing, pre-KaTeX `repairTex()`, cover SVG topic distribution chart, clickable Quick-Jump Index, and `@page` print numbering). Core checks: `node --test userscripts/Problem-Book.test.cjs`.
+
+## Unified Book Compiler & Self-Play
+
+The pure-Python (stdlib-only) compiler in [`src/pbg_minimal`](src/pbg_minimal) accepts schema-1 `recipe.json` files and Data JSON exports from the userscript as well as local JSON, JSONL, CSV, and TSV datasets:
+
+```bash
+# Compile a dataset into HTML, LaTeX, SVG Knowledge Map, margin glossaries, and F_Latex audit
+PYTHONPATH=src python3 -m pbg_minimal.cli build \
+  --input data.json \
+  --wiki-graph wiki_cache/graph.json \
+  --curriculum-budget 25 \
+  --out out/my-book
+
+# Standalone F_Latex audit contact sheet
+PYTHONPATH=src python3 -m pbg_minimal.cli audit --input data.json --out out/audit
+
+# Link shared Wikipedia concepts across multiple editions
+PYTHONPATH=src python3 -m pbg_minimal.cli cross-link --inputs ed1.json ed2.json --out out/links
+
+# Strip machine-specific absolute paths from validation JSON files
+PYTHONPATH=src python3 -m pbg_minimal.cli sanitize-validation --dir validation/
+
+# Run autonomous self-play quality checks (add --online to also test live HF samples)
+PYTHONPATH=src python3 -m pbg_minimal.self_play --out out/self-play
+```
+
+Key modules: `recipe.py` (shared schema-1 loader), `entropy.py` (skeleton normalization, Python AST fingerprinting, complexity estimation, drill clustering, and submodular facility-location spanning curriculum), `dag.py` (Wikipedia link DAG, bootstrapping order, SVG Knowledge Map), `glossary.py` (Tufte-style margin callouts), `tex_layout.py` (wide equation wrapping and TeX repair), `latex_audit.py` (side-by-side `F_L` audit sheet), and `cross_link.py` (canonical `wiki:<pageid>` bridges). A static gallery lives at [`docs/index.html`](docs/index.html).
 
 ## Reproducing the examples
 

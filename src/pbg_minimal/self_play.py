@@ -210,10 +210,42 @@ def _check_book_invariants(name: str, out_dir: pathlib.Path, expected_rows: int)
     }
 
 
-def run_self_play(out_root: str | pathlib.Path | None = None) -> dict[str, Any]:
+def _fetch_hf_sample(dataset: str, config: str, split: str, length: int = 12) -> list[dict[str, Any]]:
+    """Fetch a bounded public sample from Hugging Face datasets-server."""
+    import urllib.parse
+    import urllib.request
+
+    params = urllib.parse.urlencode({
+        "dataset": dataset,
+        "config": config,
+        "split": split,
+        "offset": 0,
+        "length": length,
+    })
+    url = f"https://datasets-server.huggingface.co/rows?{params}"
+    req = urllib.request.Request(url, headers={"User-Agent": "SpecificationProblemBook-SelfPlay/1.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return [r["row"] for r in (data.get("rows") or []) if isinstance(r, dict) and isinstance(r.get("row"), dict)]
+
+
+def run_self_play(out_root: str | pathlib.Path | None = None, online: bool = False) -> dict[str, Any]:
     suites, wiki_graph = _sample_suites()
     results: list[dict[str, Any]] = []
     cross_editions: list[dict[str, Any]] = []
+    online_skipped: list[dict[str, str]] = []
+
+    if online:
+        for ds_name, ds_id, cfg, sp in (
+            ("hf_mbpp", "google-research-datasets/mbpp", "sanitized", "train"),
+            ("hf_gsm8k", "openai/gsm8k", "main", "test"),
+        ):
+            try:
+                rows = _fetch_hf_sample(ds_id, cfg, sp, length=12)
+                if rows:
+                    suites[ds_name] = rows
+            except Exception as exc:  # pragma: no cover - network dependent
+                online_skipped.append({"dataset": ds_id, "reason": str(exc)})
 
     ctx = tempfile.TemporaryDirectory() if out_root is None else None
     root = pathlib.Path(ctx.name if ctx else out_root)
@@ -251,6 +283,7 @@ def run_self_play(out_root: str | pathlib.Path | None = None) -> dict[str, Any]:
             "suite_count": len(results),
             "all_passed": all(r["passed"] for r in results),
             "cross_edition_bridges": xlink["bridge_count"],
+            "online_skipped": online_skipped,
             "suites": results,
         }
         (root / "self_play_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -263,8 +296,9 @@ def run_self_play(out_root: str | pathlib.Path | None = None) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run autonomous self-play quality suite")
     parser.add_argument("--out", help="Directory to retain generated books and report JSON")
+    parser.add_argument("--online", action="store_true", help="Also fetch public HF samples when network is available")
     args = parser.parse_args(argv)
-    report = run_self_play(args.out)
+    report = run_self_play(args.out, online=args.online)
     print(json.dumps(report, indent=2))
     return 0 if report["all_passed"] else 1
 

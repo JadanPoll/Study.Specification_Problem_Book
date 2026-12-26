@@ -237,7 +237,44 @@ class CrossLinkAndCliTests(unittest.TestCase):
             self.assertEqual(val["glossary_entries"], 1)
             self.assertGreaterEqual(val["latex_audit_findings"], 1)
             self.assertIn("margin-note", (out_dir / "book.html").read_text(encoding="utf-8"))
+            self.assertIn('id=\'concept-index\'', (out_dir / "book.html").read_text(encoding="utf-8"))
+
+
+class AlgorithmUpgradeTests(unittest.TestCase):
+    def test_skeleton_ast_complexity_and_facility_location(self) -> None:
+        from entropy import ast_fingerprint, estimate_complexity, normalize_skeleton
+
+        skel = normalize_skeleton(r"Alice has \left( 12 + 34 \right) apples.")
+        self.assertNotIn("12", skel)
+        self.assertNotIn(r"\left", skel)
+
+        fp = ast_fingerprint("def foo(xs):\n    return [x * 2 for x in xs if x > 0]\n")
+        self.assertIn("ast:functiondef", fp)
+        self.assertIn("ast:listcomp", fp)
+
+        easy = {"problem": "Compute 1+1.", "solution": "2"}
+        hard = {
+            "problem": r"Prove $\sum_{i=1}^{n} \frac{1}{i^2} \le \frac{\pi^2}{6}$ for all $n \ge 1$.",
+            "solution": "Use telescoping bounds and induction. " * 20,
+        }
+        self.assertGreater(
+            estimate_complexity(hard, ["inequalities", "sequences"]),
+            estimate_complexity(easy, []),
+        )
+
+        curr = select_spanning_curriculum([easy, hard], budget=1, mode="facility_location")
+        self.assertEqual(curr["mode"], "facility_location")
+        self.assertIsNotNone(curr["mean_representativeness"])
+
+    def test_self_play_suite_passes(self) -> None:
+        import self_play
+
+        report = self_play.run_self_play()
+        self.assertTrue(report["all_passed"])
+        self.assertEqual(report["suite_count"], 4)
+        self.assertGreaterEqual(report["cross_edition_bridges"], 1)
 
 
 if __name__ == "__main__":
     unittest.main()
+

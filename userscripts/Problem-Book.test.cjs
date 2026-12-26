@@ -114,3 +114,31 @@ test('Parquet fallback preserves source shard and row and rejects unsafe decode 
   size=200*1024*1024;
   await assert.rejects(run(),/decode budget/);
 });
+test('v0.2.7 content-based suggest sniffs unlabelled roles without overriding aliases',()=>{
+  const rows=[
+    {row:{col_q:'Evaluate $\\frac{1}{2} + \\frac{1}{3}$ for positive integers?',col_a:'5/6',col_c:'def solve(x):\n  return x+1',col_t:'assert solve(1) == 2'}},
+    {row:{col_q:'Compute the sum $\\sum_{i=1}^n i$ for $n=10$?',col_a:'55',col_c:'def tri(n):\n  return n*(n+1)//2',col_t:'assert tri(4) == 10'}},
+  ];
+  assert.equal(C.suggest(['col_q'],rows),'Problem');
+  assert.equal(C.suggest(['col_a'],rows),'Final answer');
+  assert.equal(C.suggest(['col_c'],rows),'Code');
+  assert.equal(C.suggest(['col_t'],rows),'Tests');
+  assert.equal(C.suggest(['question'],rows),'Problem');
+});
+test('v0.2.7 repairTex fixes known typos and balances braces; book emits SVG chart and quick-jump index',()=>{
+  const r=C.repairTex('\\infy + \\tims \\frac{1}{2');
+  assert.equal(r.repaired,true);
+  assert.match(r.text,/\\infty/);
+  assert.match(r.text,/\\times/);
+  assert.ok(r.text.endsWith('}'));
+  assert.equal(C.repairTex('x^2 + 1').repaired,false);
+  const items=[
+    {id:'a/b/0',source:{config:'default',split:'train',row:0},truncated_cells:[],blocks:[{role:'Topic',field:['t'],value:'Algebra'},{role:'Problem',field:['q'],value:'Solve x=1'},{role:'Final answer',field:['a'],value:'1'}]},
+    {id:'a/b/1',source:{config:'default',split:'train',row:1},truncated_cells:[],blocks:[{role:'Topic',field:['t'],value:'Geometry'},{role:'Problem',field:['q'],value:'Area?'},{role:'Final answer',field:['a'],value:'4'}]},
+  ];
+  const html=C.book(items,{title:'V27 Book',platform:'huggingface',dataset:'a/b',config:'default',splits:['train'],generatedAt:'2026-12-26',notice:'Test',acquisition:'rows'});
+  assert.match(html,/class="topic-chart"/);
+  assert.match(html,/id="quick-index"/);
+  assert.match(html,/@page\{/);
+});
+
