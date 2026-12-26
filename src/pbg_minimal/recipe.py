@@ -63,7 +63,7 @@ HEURISTIC_FIELDS: dict[str, tuple[str, ...]] = {
         "domain", "tags", "concept", "concepts",
     ),
     "Difficulty": ("difficulty", "level", "grade", "tier"),
-    "Supporting material": ("support", "context", "passage", "hints", "hint"),
+    "Supporting material": ("support", "context", "passage", "hints", "hint", "lecture"),
     "Source ID": ("id", "task_id", "problem_id", "question_id", "uid", "unique_id", "source_id", "index"),
     "Choices": ("choices", "options", "answer_choices", "candidates"),
     "Code": ("code", "starter_code", "reference_code"),
@@ -112,8 +112,15 @@ def validate_recipe(spec: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _norm_key(key: str) -> str:
+    import re
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(key))
+    return s.casefold().replace("-", "_").replace(" ", "_")
+
+
 def infer_recipe(rows: list[dict[str, Any]], dataset: str = "local-dataset") -> dict[str, Any]:
     """Infer a best-effort schema-1 mapping recipe from sample records."""
+    import re
     keys: list[str] = []
     seen: set[str] = set()
     for row in rows[:25]:
@@ -123,14 +130,22 @@ def infer_recipe(rows: list[dict[str, Any]], dataset: str = "local-dataset") -> 
                     seen.add(k)
                     keys.append(str(k))
 
+    norm_keys = {_norm_key(k) for k in keys}
+    has_primary_problem = bool(norm_keys & {"question", "problem", "prompt", "instruction", "problem_statement", "question_text"})
+
     mapping: list[dict[str, str]] = []
     for k in keys:
-        norm = k.casefold().replace("-", "_").replace(" ", "_")
+        norm = _norm_key(k)
         role = "Ignore"
-        for candidate_role, names in HEURISTIC_FIELDS.items():
-            if norm in names:
-                role = candidate_role
-                break
+        if re.fullmatch(r"(?:image|picture|diagram|figure)_?\d+", norm):
+            role = "Asset"
+        elif norm == "task" and has_primary_problem:
+            role = "Ignore"
+        else:
+            for candidate_role, names in HEURISTIC_FIELDS.items():
+                if norm in names:
+                    role = candidate_role
+                    break
         mapping.append({"path": k, "role": role})
 
     return validate_recipe({
@@ -162,6 +177,10 @@ def _stringify(val: Any) -> str:
         return val
     if isinstance(val, (int, float, bool)):
         return str(val)
+    if isinstance(val, dict) and isinstance(val.get("text"), list) and isinstance(val.get("label"), list):
+        return "\n".join(f"{lbl}. {txt}" for lbl, txt in zip(val["label"], val["text"]))
+    if isinstance(val, dict) and isinstance(val.get("src"), str) and val["src"].startswith("https://"):
+        return val["src"]
     if isinstance(val, list) and all(isinstance(x, (str, int, float, bool)) for x in val):
         return "\n".join(str(x) for x in val)
     return json.dumps(val, ensure_ascii=False)

@@ -124,12 +124,21 @@ def _render_book_html(
         if rec.get("support"):
             extra_prob_parts.append(f'<div class="meta-block"><strong>Support:</strong> {html.escape(rec["support"]).replace(chr(10), "<br>")}</div>')
         if rec.get("choices"):
+            import re as _re
             lines = [ln for c in rec["choices"] for ln in str(c).splitlines() if ln.strip()]
             labeled = "\n".join(
-                f"{chr(65 + i)}. {ln}" if i < 26 else f"{i + 1}. {ln}"
+                ln if _re.match(r"^[A-Z0-9]+\.\s", ln) else (f"{chr(65 + i)}. {ln}" if i < 26 else f"{i + 1}. {ln}")
                 for i, ln in enumerate(lines)
             )
             extra_prob_parts.append(f'<div class="block-label">Choices</div><pre class="code-block">{html.escape(labeled)}</pre>')
+        if rec.get("assets"):
+            imgs = []
+            for asset in rec["assets"]:
+                s = str(asset).strip()
+                if s.startswith("https://"):
+                    imgs.append(f'<img class="problem-asset" loading="lazy" referrerpolicy="no-referrer" src="{html.escape(s)}" alt="Problem diagram">')
+            if imgs:
+                extra_prob_parts.append(f'<div class="asset-wrap">{"".join(imgs)}</div>')
         if rec.get("tests"):
             tests_txt = "\n".join(str(t) for t in rec["tests"])
             extra_prob_parts.append(f'<div class="block-label">Tests</div><pre class="code-block">{html.escape(tests_txt)}</pre>')
@@ -194,6 +203,7 @@ def _render_book_html(
         f".code-block{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f7;border:1px solid #dce5e7;border-radius:6px;padding:10px 12px;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;margin:6px 0 0}}"
         f".block-label{{font:600 11px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:#536b75;margin-top:10px}}"
         f".meta-block{{margin-top:8px;font-size:14px;color:#2c4652}}"
+        f".problem-asset{{max-width:100%;max-height:420px;display:block;margin-top:8px;border:1px solid #dce5e7;border-radius:6px}}"
         f"@media(max-width:780px){{.problem-row{{grid-template-columns:1fr}}}}"
         f"@media print{{body{{max-width:none;padding:0;font-size:10.5pt}}.cover{{break-after:page}}#answers{{break-before:page}}.problem-row,.answer-row{{break-inside:avoid}}a{{text-decoration:none}}}}"
         f"</style></head><body>"
