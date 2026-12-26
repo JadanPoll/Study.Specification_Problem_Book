@@ -358,15 +358,35 @@ def render_pdf(
             answer_entries.append((pos, pid, rec))
         story.append(Paragraph(meta_line, st_meta))
 
+        assets = [str(a).strip() for a in (rec.get("assets") or []) if str(a).strip().startswith("https://")]
+
+        def _link_images(text: str) -> str:
+            markup = _prose_markup(text)
+            if not assets:
+                return markup
+            def _sub(m: re.Match[str]) -> str:
+                n = int(m.group(1))
+                if 1 <= n <= len(assets):
+                    return f'<a href="{html.escape(assets[n - 1], quote=True)}" color="#216b75">[Diagram {n} ↗]</a>'
+                return m.group(0)
+            return re.sub(r"&lt;image_(\d+)&gt;", _sub, markup)
+
         raw_prob = str(rec.get("problem") or "")
         if _looks_like_code(raw_prob):
             story.append(Preformatted(_wrap_code(raw_prob.rstrip()), st_code))
         else:
-            story.append(Paragraph(_prose_markup(raw_prob), st_body))
+            story.append(Paragraph(_link_images(raw_prob), st_body))
 
         if rec.get("support"):
             story.append(Paragraph("SUPPORT", st_label))
-            story.append(Paragraph(_prose_markup(str(rec["support"])), st_body))
+            story.append(Paragraph(_link_images(str(rec["support"])), st_body))
+
+        if assets:
+            diag_links = "  ·  ".join(
+                f'<a href="{html.escape(url, quote=True)}" color="#216b75">Diagram {i} ↗</a>'
+                for i, url in enumerate(assets, start=1)
+            )
+            story.append(Paragraph(f"<b>DIAGRAMS:</b>  {diag_links}", st_meta))
 
         if rec.get("choices"):
             lines = [ln for c in rec["choices"] for ln in str(c).splitlines() if ln.strip()]
