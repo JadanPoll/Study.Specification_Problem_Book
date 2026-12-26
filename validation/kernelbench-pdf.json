@@ -17,16 +17,16 @@
     331
   ],
   "previews": [
-    "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\tmp\\pdfs\\kernelbench\\qa\\page-001.png",
-    "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\tmp\\pdfs\\kernelbench\\qa\\page-002.png",
-    "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\tmp\\pdfs\\kernelbench\\qa\\page-003.png",
-    "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\tmp\\pdfs\\kernelbench\\qa\\page-008.png",
-    "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\tmp\\pdfs\\kernelbench\\qa\\page-056.png",
-    "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\tmp\\pdfs\\kernelbench\\qa\\page-111.png",
-    "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\tmp\\pdfs\\kernelbench\\qa\\page-166.png",
-    "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\tmp\\pdfs\\kernelbench\\qa\\page-221.png",
-    "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\tmp\\pdfs\\kernelbench\\qa\\page-276.png",
-    "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\tmp\\pdfs\\kernelbench\\qa\\page-330.png",
-    "C:\\Users\\nathan37\\OneDrive - University of Illinois - Urbana\\Desktop\\pbg_minimal_core\\tmp\\pdfs\\kernelbench\\qa\\page-331.png"
+    "output/pdf/page-001.png",
+    "output/pdf/page-002.png",
+    "output/pdf/page-003.png",
+    "output/pdf/page-008.png",
+    "output/pdf/page-056.png",
+    "output/pdf/page-111.png",
+    "output/pdf/page-166.png",
+    "output/pdf/page-221.png",
+    "output/pdf/page-276.png",
+    "output/pdf/page-330.png",
+    "output/pdf/page-331.png"
   ]
 }

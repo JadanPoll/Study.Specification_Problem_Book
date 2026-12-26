@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Specification Problem Book — Gallery</title>
+  <style>
+    :root {
+      --ink: #162d38;
+      --muted: #536b75;
+      --accent: #183d49;
+      --link: #216b75;
+      --rule: #d5e0e4;
+      --paper: #f7f9fa;
+      --white: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      padding: 40px 22px 64px;
+      max-width: 1080px;
+      background: var(--white);
+      color: var(--ink);
+      font: 16px/1.6 Georgia, serif;
+    }
+    a { color: var(--link); }
+    .eyebrow {
+      font: 600 11px/1.4 system-ui, sans-serif;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    header {
+      padding-bottom: 28px;
+      border-bottom: 1px solid var(--rule);
+    }
+    h1 {
+      font-size: clamp(2rem, 4vw, 2.9rem);
+      line-height: 1.12;
+      margin: 10px 0 12px;
+      letter-spacing: -0.02em;
+    }
+    .lede {
+      font-size: 1.12rem;
+      color: #2c4652;
+      max-width: 68ch;
+      margin: 0 0 16px;
+    }
+    .actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      font: 500 13px/1 system-ui, sans-serif;
+    }
+    .btn {
+      display: inline-block;
+      padding: 9px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--accent);
+      text-decoration: none;
+      color: var(--accent);
+    }
+    .btn.primary {
+      background: var(--accent);
+      color: var(--white);
+    }
+    h2 {
+      font-size: 1.45rem;
+      margin: 44px 0 14px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 22px;
+      margin-top: 18px;
+    }
+    .card {
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--white);
+      display: flex;
+      flex-direction: column;
+    }
+    .card img.cover {
+      width: 100%;
+      aspect-ratio: 4 / 5;
+      object-fit: cover;
+      border-bottom: 1px solid var(--rule);
+      background: var(--paper);
+    }
+    .card-body {
+      padding: 16px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .card h3 {
+      margin: 0;
+      font: 600 1.08rem/1.3 system-ui, sans-serif;
+    }
+    .meta {
+      font: 12px/1.45 system-ui, sans-serif;
+      color: var(--muted);
+    }
+    .stats-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      font: 600 11.5px/1.2 system-ui, sans-serif;
+      margin-top: 4px;
+    }
+    .pill {
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      padding: 3px 7px;
+      color: var(--ink);
+    }
+    .card-links {
+      margin-top: auto;
+      padding-top: 10px;
+      font: 500 13px/1.4 system-ui, sans-serif;
+    }
+    .interior-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+    }
+    figure {
+      margin: 0;
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--paper);
+    }
+    figure img {
+      width: 100%;
+      display: block;
+    }
+    figcaption {
+      padding: 8px 12px;
+      font: 12px/1.4 system-ui, sans-serif;
+      color: var(--muted);
+      background: var(--white);
+      border-top: 1px solid var(--rule);
+    }
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .stage {
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      padding: 14px 16px;
+      font: 13px/1.5 system-ui, sans-serif;
+    }
+    .stage strong {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--accent);
+    }
+    code {
+      font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--paper);
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+    pre {
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    footer {
+      margin-top: 48px;
+      padding-top: 18px;
+      border-top: 1px solid var(--rule);
+      font: 12px/1.5 system-ui, sans-serif;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">Specification Problem Book</div>
+    <h1>Invert AI benchmarks into durable human problem books.</h1>
+    <p class="lede">
+      A high-quality, navigable problem book can be generated mechanically from a sufficiently rich dataset.
+      Original source IDs remain authoritative, Wikipedia supplies structural navigation, validation follows the medium,
+      and uncertainty stays visible.
+    </p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/JadanPoll/Study.Specification_Problem_Book">View Repository</a>
+      <a class="btn" href="https://raw.githubusercontent.com/JadanPoll/Study.Specification_Problem_Book/main/userscripts/Problem-Book.user.js">Install Pocket Userscript</a>
+    </div>
+  </header>
+
+  <section id="editions">
+    <h2>Generated Editions</h2>
+    <div class="grid">
+      <article class="card">
+        <img class="cover" src="images/theoremqa-cover.png" alt="Theorem Landscape Problem Book cover">
+        <div class="card-body">
+          <h3>Theorem Landscape Problem Book</h3>
+          <div class="meta">Source: TheoremQA · Math, Physics, EECS, Finance</div>
+          <div class="stats-row">
+            <span class="pill">800 problems</span>
+            <span class="pill">295 pages</span>
+            <span class="pill">2,652 links</span>
+            <span class="pill">53 diagrams</span>
+          </div>
+          <div class="meta">183 worked explanations recovered; 800 question and 800 answer destinations verified; 0 broken named links.</div>
+          <div class="card-links">
+            <a href="https://github.com/JadanPoll/Study.Specification_Problem_Book/raw/main/examples/theoremqa_landscape_problem_book.pdf">Download PDF →</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <img class="cover" src="images/mbpp-cover.png" alt="Python Problem Book cover">
+        <div class="card-body">
+          <h3>Python Problem Book</h3>
+          <div class="meta">Source: Google Research sanitized MBPP</div>
+          <div class="stats-row">
+            <span class="pill">427 problems</span>
+            <span class="pill">1,324 assertions</span>
+            <span class="pill">427 / 427 passed</span>
+          </div>
+          <div class="meta">All reference implementations executed and validated against every supplied test assertion across 11 topics.</div>
+          <div class="card-links">
+            <a href="https://github.com/JadanPoll/Study.Specification_Problem_Book/raw/main/examples/mbpp_python_problem_book.pdf">Download PDF →</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <img class="cover" src="images/kernelbench-cover.png" alt="GPU Kernel Challenge Book cover">
+        <div class="card-body">
+          <h3>GPU Kernel Challenge Book</h3>
+          <div class="meta">Source: Stanford KernelBench · Levels 1–3</div>
+          <div class="stats-row">
+            <span class="pill">250 workloads</span>
+            <span class="pill">331 pages</span>
+            <span class="pill">12,220 lines</span>
+          </div>
+          <div class="meta">All 250 benchmark contracts parsed and verified AST-valid; timing claims deliberately withheld without GPU hardware.</div>
+          <div class="card-links">
+            <a href="https://github.com/JadanPoll/Study.Specification_Problem_Book/raw/main/examples/kernelbench_cuda_challenge_book.pdf">Download PDF →</a>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section id="interiors">
+    <h2>Interior Typography</h2>
+    <div class="interior-grid">
+      <figure>
+        <img src="images/theoremqa-interior.png" alt="TheoremQA interior spread">
+        <figcaption>TheoremQA — Scientific problems, diagrams, and external Wikipedia links.</figcaption>
+      </figure>
+      <figure>
+        <img src="images/mbpp-interior.png" alt="MBPP interior spread">
+        <figcaption>MBPP — Executable Python specifications and validated assertions.</figcaption>
+      </figure>
+      <figure>
+        <img src="images/kernelbench-interior.png" alt="KernelBench interior spread">
+        <figcaption>KernelBench — Full PyTorch-to-CUDA workload contracts.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="compiler">
+    <h2>Unified Book Compiler</h2>
+    <div class="pipeline">
+      <div class="stage"><strong>1. Schema-1 Recipe</strong>Shares <code>recipe.json</code> between the Pocket userscript and Python CLI for Hugging Face, Kaggle, JSONL, and CSV sources.</div>
+      <div class="stage"><strong>2. Entropy &amp; Curriculum</strong>Zero-LLM Shannon entropy weighting, drill-variant clustering, and greedy submodular minimum spanning curricula.</div>
+      <div class="stage"><strong>3. Wikipedia DAG &amp; Margins</strong>Builds bootstrapping reading order, SVG concept maps, cross-edition bridges, and Tufte-style margin glossaries.</div>
+      <div class="stage"><strong>4. F_Latex Audit &amp; Guard</strong>Wraps wide display equations, repairs known source typos, sanitizes local paths, and emits a side-by-side HTML audit sheet.</div>
+    </div>
+    <pre><code>PYTHONPATH=src python3 -m pbg_minimal.cli build \
+  --input data.json \
+  --recipe recipe.json \
+  --wiki-graph wiki_cache/graph.json \
+  --curriculum-budget 25 \
+  --out out/my-book</code></pre>
+  </section>
+
+  <footer>
+    MIT License · Generated artifacts, validation logs, and reusable core live in
+    <a href="https://github.com/JadanPoll/Study.Specification_Problem_Book">JadanPoll/Study.Specification_Problem_Book</a>.
+  </footer>
+</body>
+</html>

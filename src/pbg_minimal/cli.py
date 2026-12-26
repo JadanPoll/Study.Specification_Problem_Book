@@ -1,0 +1,335 @@
+"""Unified Book Compiler CLI for Specification Problem Book.
+
+Usage:
+  python3 -m pbg_minimal.cli build --input data.json --out out/ [--recipe recipe.json] [--wiki-graph graph.json] [--curriculum-budget 20]
+  python3 -m pbg_minimal.cli audit --input data.json --out out/
+  python3 -m pbg_minimal.cli cross-link --inputs ed1.json ed2.json --out out/
+  python3 -m pbg_minimal.cli sanitize-validation --dir validation/
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import html
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+from typing import Any
+
+HERE = pathlib.Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from concepts import lift, strong  # noqa: E402
+from cross_link import link_editions, load_edition_file, render_cross_links_html  # noqa: E402
+from dag import build_concept_dag, load_wiki_graph, order_problems_by_dag, render_knowledge_map_svg  # noqa: E402
+from entropy import cluster_drill_variants, select_spanning_curriculum  # noqa: E402
+from glossary import build_margin_glossary, render_margin_callout_html, render_margin_callout_tex  # noqa: E402
+from latex_audit import audit_records, render_audit_html  # noqa: E402
+from recipe import load_bundle  # noqa: E402
+from tex_layout import sanitize_tex_block, sanitize_validation_report  # noqa: E402
+
+
+def _extract_concepts_by_index(
+    records: list[dict[str, Any]],
+    wiki_graph: dict[str, Any] | None,
+) -> list[list[str]]:
+    """Assign evidenced concept keys (and optional wiki page IDs) to each record."""
+    pages = (wiki_graph or {}).get("pages") or {}
+    title_to_id = {
+        str(p.get("title", "")).casefold(): pid
+        for pid, p in pages.items()
+        if p.get("title")
+    }
+    out: list[list[str]] = []
+    for rec in records:
+        ir = lift({"problem": rec.get("problem", ""), "solution": rec.get("solution", "")})
+        keys = set(strong(ir))
+        topic = str(rec.get("topic") or "").strip()
+        if topic:
+            wiki_id = title_to_id.get(topic.casefold())
+            keys.add(wiki_id or topic)
+        # Lightweight title matching against cached wiki graph pages.
+        haystack = f"{rec.get('problem', '')}\n{rec.get('solution', '')}".casefold()
+        for t_low, pid in title_to_id.items():
+            if len(t_low) >= 4 and t_low in haystack:
+                keys.add(pid)
+        out.append(sorted(keys))
+    return out
+
+
+def _render_book_html(
+    meta: dict[str, Any],
+    records: list[dict[str, Any]],
+    reading_order: list[int],
+    curriculum: dict[str, Any],
+    glossary: dict[str, Any],
+    svg_map: str,
+) -> str:
+    """Render a quiet, printable static HTML edition with margin glossaries."""
+    title = str(meta.get("title", "Specification Problem Book"))
+    core_set = set(curriculum.get("selected_indices") or [])
+    by_idx_gloss = glossary.get("by_problem_index") or {}
+
+    articles = []
+    answers = []
+    for pos, idx in enumerate(reading_order, start=1):
+        rec = records[idx]
+        pid = str(rec.get("source_id", idx))
+        badge = '<span class="core-badge">Spanning Core</span>' if idx in core_set else ""
+        notes = "".join(render_margin_callout_html(e) for e in by_idx_gloss.get(str(idx), []))
+        topic_line = f" · {html.escape(rec['topic'])}" if rec.get("topic") else ""
+        has_ans = bool(rec.get("solution") or rec.get("answer"))
+        ans_link = f' · <a href="#a{pos}">Answer</a>' if has_ans else ""
+        prob_html = html.escape(rec.get("problem", "")).replace("\n", "<br>")
+        articles.append(
+            f'<article id="q{pos}" class="problem-row">'
+            f'<div class="problem-main">'
+            f'<h3>Problem {pos} <span class="pid">({html.escape(pid)})</span> {badge}</h3>'
+            f'<div class="meta">Source row {rec.get("provenance", {}).get("row", idx)}{topic_line}{ans_link}</div>'
+            f'<div class="body">{prob_html}</div>'
+            f'</div>'
+            f'<div class="problem-margin">{notes}</div>'
+            f'</article>'
+        )
+        if has_ans:
+            sol_html = html.escape(rec.get("solution", "")).replace("\n", "<br>")
+            fin_html = f'<div class="final-ans"><strong>Final answer:</strong> {html.escape(rec["answer"])}</div>' if rec.get("answer") else ""
+            answers.append(
+                f'<article id="a{pos}" class="answer-row">'
+                f'<h3>Answer {pos} <span class="pid">({html.escape(pid)})</span></h3>'
+                f'<div class="meta"><a href="#q{pos}">Return to problem</a></div>'
+                f'{fin_html}<div class="body">{sol_html}</div></article>'
+            )
+
+    return (
+        f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+        f"<title>{html.escape(title)}</title>"
+        f"<style>"
+        f"*{{box-sizing:border-box}}"
+        f"body{{margin:0 auto;padding:32px 22px;max-width:1040px;color:#162d38;background:#fff;font:16px/1.55 Georgia,serif}}"
+        f"a{{color:#216b75}}h1{{font-size:2.1em;margin:0 0 8px}}h2{{border-bottom:1px solid #b5c6cc;padding-bottom:6px;margin-top:42px}}"
+        f"h3{{margin:0 0 4px;font:600 17px system-ui,sans-serif}}.pid{{color:#637781;font-weight:400;font-size:13px}}"
+        f".meta{{font:12px/1.4 system-ui,sans-serif;color:#536b75;margin-bottom:8px}}"
+        f".cover{{padding:24px 0 32px;border-bottom:1px solid #d5e0e4}}"
+        f".core-badge{{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#183d49;color:#fff;font:600 10px/1.6 system-ui,sans-serif;vertical-align:middle}}"
+        f".map-wrap{{margin:24px 0;overflow-x:auto}}"
+        f".problem-row{{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(200px,1fr);gap:24px;padding:16px 0;border-bottom:1px solid #e1e7e9}}"
+        f".problem-margin{{font:12px/1.45 system-ui,sans-serif;color:#4a6069}}"
+        f".margin-note{{border-left:2px solid #9bb0b8;padding:4px 0 4px 10px;margin-bottom:10px}}"
+        f".mg-sections{{color:#637781;font-size:11px;margin:2px 0}}.mg-formula code{{font:11px/1.3 ui-monospace,monospace;word-break:break-word}}"
+        f".answer-row{{padding:14px 0;border-bottom:1px solid #e1e7e9}}.final-ans{{margin-bottom:6px}}"
+        f"@media(max-width:780px){{.problem-row{{grid-template-columns:1fr}}}}"
+        f"@media print{{body{{max-width:none;padding:0;font-size:10.5pt}}.cover{{break-after:page}}#answers{{break-before:page}}.problem-row,.answer-row{{break-inside:avoid}}a{{text-decoration:none}}}}"
+        f"</style></head><body>"
+        f"<header class='cover'><small class='meta'>SPECIFICATION PROBLEM BOOK · UNIFIED COMPILER</small>"
+        f"<h1>{html.escape(title)}</h1>"
+        f"<p>{len(records)} problems · {curriculum.get('selected_count', 0)} spanning-core problems "
+        f"({curriculum.get('coverage_fraction', 0.0) * 100:.1f}% feature coverage)</p>"
+        f"<p class='meta'>Dataset: {html.escape(str(meta.get('dataset', '')))} · "
+        f"Source IDs and original claims preserved. Reading order derived from link DAG where available.</p>"
+        f"<nav class='meta'><a href='#knowledge-map'>Knowledge Map</a> · <a href='#problems'>Problems</a> · "
+        f"<a href='#answers'>Reference Answers</a> · <a href='f_latex_audit.html'>F_Latex Audit</a></nav></header>"
+        f"<section id='knowledge-map'><h2>Knowledge Map</h2><div class='map-wrap'>{svg_map}</div></section>"
+        f"<section id='problems'><h2>Problems (Bootstrapping Order)</h2>{''.join(articles)}</section>"
+        f"<section id='answers'><h2>Reference Answers</h2>{''.join(answers) or '<p>No reference answers supplied.</p>'}</section>"
+        f"</body></html>"
+    )
+
+
+def _render_book_tex(
+    meta: dict[str, Any],
+    records: list[dict[str, Any]],
+    reading_order: list[int],
+    glossary: dict[str, Any],
+) -> tuple[str, dict[str, int]]:
+    """Render a LaTeX edition with overfull-box guards and margin glossaries."""
+    def esc(s: str) -> str:
+        return (
+            str(s)
+            .replace("&", r"\&")
+            .replace("#", r"\#")
+            .replace("%", r"\%")
+        )
+
+    title = esc(str(meta.get("title", "Specification Problem Book")))
+    by_idx_gloss = glossary.get("by_problem_index") or {}
+    total_repairs = 0
+    total_wrapped = 0
+    total_breaks = 0
+
+    parts = [
+        r"\documentclass[10pt]{article}",
+        r"\usepackage[margin=0.8in,marginparwidth=1.35in]{geometry}",
+        r"\usepackage{amsmath,amssymb,amsfonts,mathtools,hyperref,microtype,xcolor}",
+        r"\setlength{\parindent}{0pt}",
+        r"\emergencystretch=1.5em",
+        rf"\title{{{title}}}",
+        r"\date{}",
+        r"\begin{document}\maketitle\tableofcontents\newpage",
+    ]
+    for pos, idx in enumerate(reading_order, start=1):
+        rec = records[idx]
+        sanitized = sanitize_tex_block(esc(rec.get("problem", "")))
+        total_repairs += len(sanitized["repairs"])
+        total_wrapped += sanitized["wrapped_display_count"]
+        total_breaks += sanitized["soft_break_count"]
+        margin_tex = " ".join(render_margin_callout_tex(e) for e in by_idx_gloss.get(str(idx), [])[:1])
+        parts.append(
+            f"\\subsection*{{Problem {pos} ({esc(str(rec.get('source_id', idx)))})}}\n"
+            f"{margin_tex}{sanitized['text']}\n\\par\\medskip\n"
+        )
+    parts.append(r"\end{document}" + "\n")
+    return "".join(parts), {
+        "repairs": total_repairs,
+        "wrapped_display_math": total_wrapped,
+        "soft_breaks": total_breaks,
+    }
+
+
+def _try_compile_pdf(tex_path: pathlib.Path, out_dir: pathlib.Path) -> str:
+    """Compile PDF if tectonic or pdflatex is installed; otherwise report clearly."""
+    if shutil.which("tectonic"):
+        cmd = ["tectonic", "--outdir", str(out_dir), str(tex_path)]
+    elif shutil.which("pdflatex"):
+        cmd = ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "-output-directory", str(out_dir), str(tex_path)]
+    else:
+        return "skipped: neither tectonic nor pdflatex available"
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+    if res.returncode == 0:
+        return "compiled"
+    (out_dir / "latex_error.log").write_bytes(res.stdout)
+    return "failed: see latex_error.log"
+
+
+def cmd_build(args: argparse.Namespace) -> int:
+    out_dir = pathlib.Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    bundle = load_bundle(args.input, args.recipe, args.title)
+    records = bundle["records"]
+    meta = bundle["meta"]
+    wiki_graph = load_wiki_graph(args.wiki_graph)
+
+    concepts_by_index = _extract_concepts_by_index(records, wiki_graph)
+    concept_counts = collections.Counter(c for cs in concepts_by_index for c in cs)
+    dag = build_concept_dag(wiki_graph, dict(concept_counts))
+    reading_order = order_problems_by_dag(records, concepts_by_index, dag)
+    clusters = cluster_drill_variants(records, threshold=args.cluster_threshold)
+    curriculum = select_spanning_curriculum(
+        records,
+        budget=args.curriculum_budget,
+        concepts_by_index=concepts_by_index,
+    )
+    glossary = build_margin_glossary(wiki_graph, concepts_by_index, reading_order)
+    audit = audit_records(records)
+    svg_map = render_knowledge_map_svg(dag, title=f"{meta.get('title', 'Problem Book')} · Concept Map")
+
+    book_html = _render_book_html(meta, records, reading_order, curriculum, glossary, svg_map)
+    book_tex, tex_stats = _render_book_tex(meta, records, reading_order, glossary)
+
+    (out_dir / "recipe.json").write_text(json.dumps(bundle["recipe"], indent=2), encoding="utf-8")
+    (out_dir / "dag.json").write_text(json.dumps(dag, indent=2), encoding="utf-8")
+    (out_dir / "knowledge_map.svg").write_text(svg_map, encoding="utf-8")
+    (out_dir / "drill_clusters.json").write_text(json.dumps(clusters, indent=2), encoding="utf-8")
+    (out_dir / "curriculum.json").write_text(json.dumps(curriculum, indent=2), encoding="utf-8")
+    (out_dir / "glossary.json").write_text(json.dumps(glossary, indent=2), encoding="utf-8")
+    (out_dir / "f_latex_audit.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
+    (out_dir / "f_latex_audit.html").write_text(render_audit_html(audit, f"F_Latex Audit · {meta.get('title', '')}"), encoding="utf-8")
+    (out_dir / "book.html").write_text(book_html, encoding="utf-8")
+    tex_path = out_dir / "book.tex"
+    tex_path.write_text(book_tex, encoding="utf-8")
+
+    pdf_status = "skipped: --no-pdf" if args.no_pdf else _try_compile_pdf(tex_path, out_dir)
+    validation = {
+        "schema": 1,
+        "dataset": meta.get("dataset"),
+        "title": meta.get("title"),
+        "record_count": len(records),
+        "concept_count": dag["node_count"],
+        "drill_cluster_count": len(clusters),
+        "spanning_curriculum_size": curriculum["selected_count"],
+        "spanning_coverage_fraction": curriculum["coverage_fraction"],
+        "glossary_entries": glossary["entry_count"],
+        "latex_audit_findings": audit["finding_count"],
+        "latex_repairs": tex_stats,
+        "pdf_status": pdf_status,
+        "edition_output": "book.html",
+    }
+    (out_dir / "validation.json").write_text(json.dumps(validation, indent=2), encoding="utf-8")
+    print(json.dumps(validation, indent=2))
+    return 0
+
+
+def cmd_audit(args: argparse.Namespace) -> int:
+    out_dir = pathlib.Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    bundle = load_bundle(args.input, args.recipe)
+    report = audit_records(bundle["records"])
+    (out_dir / "f_latex_audit.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (out_dir / "f_latex_audit.html").write_text(render_audit_html(report), encoding="utf-8")
+    print(json.dumps({k: report[k] for k in ("record_count", "total_math_expressions", "repaired_count", "wrapped_display_count", "fragile_count", "finding_count")}, indent=2))
+    return 0
+
+
+def cmd_cross_link(args: argparse.Namespace) -> int:
+    out_dir = pathlib.Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    editions = [load_edition_file(p) for p in args.inputs]
+    report = link_editions(editions)
+    (out_dir / "cross_links.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (out_dir / "cross_links.html").write_text(render_cross_links_html(report), encoding="utf-8")
+    print(json.dumps({k: report[k] for k in ("edition_count", "bridge_count")}, indent=2))
+    return 0
+
+
+def cmd_sanitize_validation(args: argparse.Namespace) -> int:
+    target = pathlib.Path(args.dir)
+    updated = []
+    for p in sorted(target.glob("*.json")):
+        before = p.read_text(encoding="utf-8-sig")
+        sanitize_validation_report(p, write=True)
+        after = p.read_text(encoding="utf-8-sig")
+        if before != after:
+            updated.append(p.name)
+    print(json.dumps({"sanitized_files": updated}, indent=2))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="pbg", description="Specification Problem Book unified compiler")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_build = sub.add_parser("build", help="Compile a dataset + recipe into HTML/TeX book + DAG + audit")
+    p_build.add_argument("--input", required=True, help="Input dataset (Data JSON, JSON, JSONL, CSV/TSV)")
+    p_build.add_argument("--recipe", help="Optional schema-1 recipe.json")
+    p_build.add_argument("--wiki-graph", help="Optional wiki_graph.py graph.json cache")
+    p_build.add_argument("--out", required=True, help="Output directory")
+    p_build.add_argument("--title", help="Override book title")
+    p_build.add_argument("--curriculum-budget", type=int, help="Max problems for minimum spanning curriculum")
+    p_build.add_argument("--cluster-threshold", type=float, default=0.62, help="Drill-variant cosine threshold")
+    p_build.add_argument("--no-pdf", action="store_true", help="Skip PDF compilation even if TeX engine exists")
+    p_build.set_defaults(func=cmd_build)
+
+    p_audit = sub.add_parser("audit", help="Run F_Latex audit contact sheet on a dataset")
+    p_audit.add_argument("--input", required=True)
+    p_audit.add_argument("--recipe")
+    p_audit.add_argument("--out", required=True)
+    p_audit.set_defaults(func=cmd_audit)
+
+    p_xlink = sub.add_parser("cross-link", help="Link shared concepts across multiple book editions")
+    p_xlink.add_argument("--inputs", nargs="+", required=True)
+    p_xlink.add_argument("--out", required=True)
+    p_xlink.set_defaults(func=cmd_cross_link)
+
+    p_san = sub.add_parser("sanitize-validation", help="Strip local absolute paths from validation JSON files")
+    p_san.add_argument("--dir", required=True)
+    p_san.set_defaults(func=cmd_sanitize_validation)
+
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

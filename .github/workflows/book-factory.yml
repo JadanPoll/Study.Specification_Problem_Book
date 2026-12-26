@@ -1,0 +1,69 @@
+name: Book Factory & Core Checks
+on:
+  push:
+    paths:
+      - 'src/pbg_minimal/**'
+      - 'validation/**'
+      - 'docs/**'
+      - '.github/workflows/book-factory.yml'
+  pull_request:
+    paths:
+      - 'src/pbg_minimal/**'
+      - 'validation/**'
+      - 'docs/**'
+  workflow_dispatch:
+    inputs:
+      input_path:
+        description: 'Repository path to dataset JSON/JSONL/CSV to compile'
+        required: false
+        default: ''
+      curriculum_budget:
+        description: 'Optional spanning curriculum budget'
+        required: false
+        default: '20'
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Python core unit tests
+        run: python -m unittest discover -s src/pbg_minimal -p "test_*.py" -v
+      - name: Check validation JSONs contain no local user paths
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys
+          bad = []
+          pat = re.compile(r'([A-Za-z]:\\Users\\|/home/[^/]+/|/Users/[^/]+/)')
+          for p in sorted(pathlib.Path('validation').glob('*.json')):
+              text = p.read_text(encoding='utf-8-sig')
+              if pat.search(text):
+                  bad.append(p.name)
+          if bad:
+              print('Found machine-specific absolute paths in:', bad)
+              sys.exit(1)
+          print('All validation JSON files are path-portable.')
+          PY
+      - name: Build dispatched dataset book (optional)
+        if: github.event_name == 'workflow_dispatch' && inputs.input_path != ''
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m pbg_minimal.cli build \
+            --input "${{ inputs.input_path }}" \
+            --out out/dispatched-book \
+            --curriculum-budget "${{ inputs.curriculum_budget }}" \
+            --no-pdf
+      - name: Upload dispatched book artifacts
+        if: github.event_name == 'workflow_dispatch' && inputs.input_path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: problem-book-artifact
+          path: out/dispatched-book/
