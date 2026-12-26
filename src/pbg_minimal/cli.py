@@ -273,14 +273,36 @@ def _render_book_tex(
     }
 
 
-def _try_compile_pdf(tex_path: pathlib.Path, out_dir: pathlib.Path) -> str:
-    """Compile PDF if tectonic or pdflatex is installed; otherwise report clearly."""
+def _try_compile_pdf(
+    tex_path: pathlib.Path,
+    out_dir: pathlib.Path,
+    meta: dict[str, Any] | None = None,
+    records: list[dict[str, Any]] | None = None,
+    reading_order: list[int] | None = None,
+    curriculum: dict[str, Any] | None = None,
+    concepts_by_index: list[list[str]] | None = None,
+    complexity_scores: list[float] | None = None,
+    audit_report: dict[str, Any] | None = None,
+) -> str:
+    """Compile PDF via tectonic/pdflatex if available, else ReportLab raw-TeX fallback."""
     if shutil.which("tectonic"):
         cmd = ["tectonic", "--outdir", str(out_dir), str(tex_path)]
     elif shutil.which("pdflatex"):
         cmd = ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "-output-directory", str(out_dir), str(tex_path)]
     else:
-        return "skipped: neither tectonic nor pdflatex available"
+        if records is not None and reading_order is not None and curriculum is not None and meta is not None:
+            from pdf_fallback import render_pdf
+            return render_pdf(
+                out_dir / "book.pdf",
+                meta=meta,
+                records=records,
+                reading_order=reading_order,
+                curriculum=curriculum,
+                concepts_by_index=concepts_by_index,
+                complexity_scores=complexity_scores,
+                audit_report=audit_report,
+            )
+        return "skipped: neither tectonic nor pdflatex available (install tectonic/pdflatex or reportlab)"
     res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
     if res.returncode == 0:
         return "compiled"
@@ -335,7 +357,16 @@ def cmd_build(args: argparse.Namespace) -> int:
     tex_path = out_dir / "book.tex"
     tex_path.write_text(book_tex, encoding="utf-8")
 
-    pdf_status = "skipped: --no-pdf" if args.no_pdf else _try_compile_pdf(tex_path, out_dir)
+    pdf_status = "skipped: --no-pdf" if args.no_pdf else _try_compile_pdf(
+        tex_path, out_dir,
+        meta=meta,
+        records=records,
+        reading_order=reading_order,
+        curriculum=curriculum,
+        concepts_by_index=concepts_by_index,
+        complexity_scores=complexity_scores,
+        audit_report=audit,
+    )
     validation = {
         "schema": 1,
         "dataset": meta.get("dataset"),
