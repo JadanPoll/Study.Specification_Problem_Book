@@ -25,7 +25,7 @@ if str(HERE) not in sys.path:
 from concepts import lift, strong  # noqa: E402
 from cross_link import link_editions, load_edition_file, render_cross_links_html  # noqa: E402
 from dag import build_concept_dag, load_wiki_graph, order_problems_by_dag, render_knowledge_map_svg  # noqa: E402
-from entropy import cluster_drill_variants, select_spanning_curriculum  # noqa: E402
+from entropy import cluster_drill_variants, estimate_complexity, select_spanning_curriculum  # noqa: E402
 from glossary import build_margin_glossary, render_margin_callout_html, render_margin_callout_tex  # noqa: E402
 from latex_audit import audit_records, render_audit_html  # noqa: E402
 from recipe import load_bundle  # noqa: E402
@@ -36,13 +36,27 @@ def _extract_concepts_by_index(
     records: list[dict[str, Any]],
     wiki_graph: dict[str, Any] | None,
 ) -> list[list[str]]:
-    """Assign evidenced concept keys (and optional wiki page IDs) to each record."""
+    """Assign evidenced concept keys (and optional wiki page IDs) to each record.
+
+    Uses strict word-boundary matching against cached Wikipedia graph titles to
+    prevent substring false positives (e.g. 'range' inside 'orange').
+    """
+    import re
+
     pages = (wiki_graph or {}).get("pages") or {}
-    title_to_id = {
-        str(p.get("title", "")).casefold(): pid
-        for pid, p in pages.items()
-        if p.get("title")
-    }
+    title_patterns: list[tuple[re.Pattern[str], str]] = []
+    title_to_id: dict[str, str] = {}
+    for pid, p in pages.items():
+        title = str(p.get("title") or "").strip()
+        if not title:
+            continue
+        title_to_id[title.casefold()] = pid
+        if len(title) >= 4:
+            words = re.findall(r"[^\W_]+", title.casefold(), re.UNICODE)
+            if words:
+                pat = re.compile(r"(?<!\w)" + r"[\s\-–]+".join(re.escape(w) for w in words) + r"(?:s)?(?!\w)", re.I)
+                title_patterns.append((pat, pid))
+
     out: list[list[str]] = []
     for rec in records:
         ir = lift({"problem": rec.get("problem", ""), "solution": rec.get("solution", "")})
@@ -51,10 +65,9 @@ def _extract_concepts_by_index(
         if topic:
             wiki_id = title_to_id.get(topic.casefold())
             keys.add(wiki_id or topic)
-        # Lightweight title matching against cached wiki graph pages.
-        haystack = f"{rec.get('problem', '')}\n{rec.get('solution', '')}".casefold()
-        for t_low, pid in title_to_id.items():
-            if len(t_low) >= 4 and t_low in haystack:
+        haystack = f"{rec.get('problem', '')}\n{rec.get('solution', '')}"
+        for pat, pid in title_patterns:
+            if pat.search(haystack):
                 keys.add(pid)
         out.append(sorted(keys))
     return out
@@ -67,11 +80,15 @@ def _render_book_html(
     curriculum: dict[str, Any],
     glossary: dict[str, Any],
     svg_map: str,
+    concepts_by_index: list[list[str]] | None = None,
+    complexity_scores: list[float] | None = None,
+    audit_report: dict[str, Any] | None = None,
 ) -> str:
-    """Render a quiet, printable static HTML edition with margin glossaries."""
+    """Render a quiet, printable static HTML edition with margin glossaries and concept index."""
     title = str(meta.get("title", "Specification Problem Book"))
     core_set = set(curriculum.get("selected_indices") or [])
     by_idx_gloss = glossary.get("by_problem_index") or {}
+    inverted_index: dict[str, list[int]] = collections.defaultdict(list)
 
     articles = []
     answers = []
@@ -79,16 +96,21 @@ def _render_book_html(
         rec = records[idx]
         pid = str(rec.get("source_id", idx))
         badge = '<span class="core-badge">Spanning Core</span>' if idx in core_set else ""
+        comp_val = complexity_scores[idx] if (complexity_scores and idx < len(complexity_scores)) else None
+        comp_meta = f" · complexity {comp_val:.1f}" if comp_val is not None else ""
         notes = "".join(render_margin_callout_html(e) for e in by_idx_gloss.get(str(idx), []))
         topic_line = f" · {html.escape(rec['topic'])}" if rec.get("topic") else ""
         has_ans = bool(rec.get("solution") or rec.get("answer"))
         ans_link = f' · <a href="#a{pos}">Answer</a>' if has_ans else ""
+        if concepts_by_index and idx < len(concepts_by_index):
+            for c_key in concepts_by_index[idx]:
+                inverted_index[c_key].append(pos)
         prob_html = html.escape(rec.get("problem", "")).replace("\n", "<br>")
         articles.append(
             f'<article id="q{pos}" class="problem-row">'
             f'<div class="problem-main">'
             f'<h3>Problem {pos} <span class="pid">({html.escape(pid)})</span> {badge}</h3>'
-            f'<div class="meta">Source row {rec.get("provenance", {}).get("row", idx)}{topic_line}{ans_link}</div>'
+            f'<div class="meta">Source row {rec.get("provenance", {}).get("row", idx)}{topic_line}{comp_meta}{ans_link}</div>'
             f'<div class="body">{prob_html}</div>'
             f'</div>'
             f'<div class="problem-margin">{notes}</div>'
@@ -103,6 +125,16 @@ def _render_book_html(
                 f'<div class="meta"><a href="#q{pos}">Return to problem</a></div>'
                 f'{fin_html}<div class="body">{sol_html}</div></article>'
             )
+
+    index_items = []
+    for c_key in sorted(inverted_index, key=str.casefold):
+        links = ", ".join(f'<a href="#q{p}">{p}</a>' for p in inverted_index[c_key])
+        index_items.append(f'<li><strong>{html.escape(c_key)}</strong> — {links}</li>')
+    index_html = f'<ul class="concept-index">{"".join(index_items)}</ul>' if index_items else '<p class="meta">No concepts indexed.</p>'
+
+    repaired_note = ""
+    if audit_report and audit_report.get("repaired_count", 0) > 0:
+        repaired_note = f" · {audit_report['repaired_count']} math expression(s) normalized (see F_Latex Audit)"
 
     return (
         f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
@@ -121,20 +153,22 @@ def _render_book_html(
         f".margin-note{{border-left:2px solid #9bb0b8;padding:4px 0 4px 10px;margin-bottom:10px}}"
         f".mg-sections{{color:#637781;font-size:11px;margin:2px 0}}.mg-formula code{{font:11px/1.3 ui-monospace,monospace;word-break:break-word}}"
         f".answer-row{{padding:14px 0;border-bottom:1px solid #e1e7e9}}.final-ans{{margin-bottom:6px}}"
+        f".concept-index{{columns:2 260px;column-gap:28px;font:13px/1.7 system-ui,sans-serif;padding-left:18px}}"
         f"@media(max-width:780px){{.problem-row{{grid-template-columns:1fr}}}}"
         f"@media print{{body{{max-width:none;padding:0;font-size:10.5pt}}.cover{{break-after:page}}#answers{{break-before:page}}.problem-row,.answer-row{{break-inside:avoid}}a{{text-decoration:none}}}}"
         f"</style></head><body>"
         f"<header class='cover'><small class='meta'>SPECIFICATION PROBLEM BOOK · UNIFIED COMPILER</small>"
         f"<h1>{html.escape(title)}</h1>"
         f"<p>{len(records)} problems · {curriculum.get('selected_count', 0)} spanning-core problems "
-        f"({curriculum.get('coverage_fraction', 0.0) * 100:.1f}% feature coverage)</p>"
+        f"({curriculum.get('coverage_fraction', 0.0) * 100:.1f}% feature coverage){repaired_note}</p>"
         f"<p class='meta'>Dataset: {html.escape(str(meta.get('dataset', '')))} · "
-        f"Source IDs and original claims preserved. Reading order derived from link DAG where available.</p>"
+        f"Source IDs and original claims preserved. Ordered by link DAG, easy → hard heuristic within each layer.</p>"
         f"<nav class='meta'><a href='#knowledge-map'>Knowledge Map</a> · <a href='#problems'>Problems</a> · "
-        f"<a href='#answers'>Reference Answers</a> · <a href='f_latex_audit.html'>F_Latex Audit</a></nav></header>"
+        f"<a href='#answers'>Reference Answers</a> · <a href='#concept-index'>Concept Index</a> · <a href='f_latex_audit.html'>F_Latex Audit</a></nav></header>"
         f"<section id='knowledge-map'><h2>Knowledge Map</h2><div class='map-wrap'>{svg_map}</div></section>"
         f"<section id='problems'><h2>Problems (Bootstrapping Order)</h2>{''.join(articles)}</section>"
         f"<section id='answers'><h2>Reference Answers</h2>{''.join(answers) or '<p>No reference answers supplied.</p>'}</section>"
+        f"<section id='concept-index'><h2>Concept Index</h2>{index_html}</section>"
         f"</body></html>"
     )
 
@@ -213,20 +247,30 @@ def cmd_build(args: argparse.Namespace) -> int:
     wiki_graph = load_wiki_graph(args.wiki_graph)
 
     concepts_by_index = _extract_concepts_by_index(records, wiki_graph)
+    complexity_scores = [
+        estimate_complexity(rec, concepts_by_index[i])
+        for i, rec in enumerate(records)
+    ]
     concept_counts = collections.Counter(c for cs in concepts_by_index for c in cs)
     dag = build_concept_dag(wiki_graph, dict(concept_counts))
-    reading_order = order_problems_by_dag(records, concepts_by_index, dag)
+    reading_order = order_problems_by_dag(records, concepts_by_index, dag, complexity_scores=complexity_scores)
     clusters = cluster_drill_variants(records, threshold=args.cluster_threshold)
     curriculum = select_spanning_curriculum(
         records,
         budget=args.curriculum_budget,
         concepts_by_index=concepts_by_index,
+        mode="facility_location",
     )
     glossary = build_margin_glossary(wiki_graph, concepts_by_index, reading_order)
     audit = audit_records(records)
     svg_map = render_knowledge_map_svg(dag, title=f"{meta.get('title', 'Problem Book')} · Concept Map")
 
-    book_html = _render_book_html(meta, records, reading_order, curriculum, glossary, svg_map)
+    book_html = _render_book_html(
+        meta, records, reading_order, curriculum, glossary, svg_map,
+        concepts_by_index=concepts_by_index,
+        complexity_scores=complexity_scores,
+        audit_report=audit,
+    )
     book_tex, tex_stats = _render_book_tex(meta, records, reading_order, glossary)
 
     (out_dir / "recipe.json").write_text(json.dumps(bundle["recipe"], indent=2), encoding="utf-8")

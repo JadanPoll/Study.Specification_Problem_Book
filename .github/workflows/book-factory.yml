@@ -36,6 +36,10 @@ jobs:
           python-version: '3.12'
       - name: Run Python core unit tests
         run: python -m unittest discover -s src/pbg_minimal -p "test_*.py" -v
+      - name: Run autonomous self-play quality suite
+        env:
+          PYTHONPATH: src
+        run: python -m pbg_minimal.self_play --out out/self-play
       - name: Check validation JSONs contain no local user paths
         run: |
           python - <<'PY'

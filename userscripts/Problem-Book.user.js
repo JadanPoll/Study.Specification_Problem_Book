@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pocket – Dataset Problem Book
 // @namespace    https://github.com/JadanPoll/Study.Specification_Problem_Book
-// @version      0.2.6
+// @version      0.2.7
 // @description  Map Hugging Face and Kaggle dataset fields into navigable problem books; export HTML and JSON.
 // @match        https://huggingface.co/*
 // @match        https://www.kaggle.com/datasets/*
@@ -16,7 +16,7 @@
 
 (async function main(core){
   'use strict';
-  const VERSION='0.2.6', API='https://datasets-server.huggingface.co/';
+  const VERSION='0.2.7', API='https://datasets-server.huggingface.co/';
   const kaggle=/(^|\.)kaggle\.com$/.test(location.hostname);
   const platform=kaggle?'kaggle':'huggingface';
   const route=()=>{
@@ -245,7 +245,7 @@
       splits=[{config:path,split:'file'}];options(split,[['file','File']],'file');
       sourceCount=rows.length;cached=new Map();previewBook.hidden=true;sampleIndex=0;revealAnswer=false;
       samples=rows.slice(0,10).map(r=>({...r,split:'file'}));
-      const saved=restore();mapping=core.fields(rows).map(path=>({path,role:saved.get(JSON.stringify(path))??core.suggest(path)}));
+      const saved=restore();mapping=core.fields(rows).map(path=>({path,role:saved.get(JSON.stringify(path))??core.suggest(path,rows)}));
       sourceDetails.open=false;fileControls.open=false;mapDetails.open=!mapping.some(m=>m.role==='Problem')||!saved.size||mapping.some(m=>!saved.has(JSON.stringify(m.path)));paint();message(rows.length.toLocaleString()+' records · '+mapping.length+' fields');
     }
     function resetFile(){fileData=null;fileVersion=null;samples=[];mapping=[];sourceCount=null;splits=[];cached=new Map();previewBook.hidden=true;revealAnswer=false;clearOutputs();paint();}
@@ -342,7 +342,7 @@
       }
       sourceCount=known&&!warnings.length?total:null;
       samples=found;const saved=restore();
-      mapping=core.fields(samples,features).map(path=>({path,role:saved.get(JSON.stringify(path))??core.suggest(path)}));
+      mapping=core.fields(samples,features).map(path=>({path,role:saved.get(JSON.stringify(path))??core.suggest(path,samples)}));
       previewBook.hidden=!cached.size;
       mapDetails.open=!mapping.some(m=>m.role==='Problem')||!saved.size||mapping.some(m=>!saved.has(JSON.stringify(m.path)));
       sourceDetails.open=!samples.length||Boolean(warnings.length);
@@ -442,10 +442,37 @@
     for(const f of features)if(![...out.values()].some(p=>p[0]===f.name))put([f.name],null);
     return [...out.values()];
   }
-  function suggest(path){
+  function suggest(path,rows=[]){
     const name=norm(path[path.length-1]);
     for(const [role,keys] of Object.entries(aliases))if(keys.some(k=>norm(k)===name))return role;
+    if(Array.isArray(rows)&&rows.length){
+      const vals=rows.slice(0,12).map(r=>get(r.row??r,path)).filter(v=>v!==undefined&&v!==null&&v!=='').map(display);
+      if(vals.length){
+        const avgLen=vals.reduce((s,v)=>s+v.length,0)/vals.length;
+        if(vals.some(v=>/\bassert\s+|unittest|pytest/.test(v)))return 'Tests';
+        if(vals.some(v=>/\b(?:def|class)\s+\w+|__global__|torch\.nn/.test(v)))return 'Code';
+        const qHits=vals.filter(v=>/\?|\$[^$]+\$|\\(?:frac|sum|int|lim|pmod)/.test(v)).length;
+        if(avgLen>24&&qHits/vals.length>=0.4)return 'Problem';
+        if(avgLen<=24&&vals.every(v=>/^-?\d+(?:[./]\d+)?$|^[A-Ea-e]$|^true$|^false$/i.test(v.trim())))return 'Final answer';
+      }
+    }
     return 'Ignore';
+  }
+  function repairTex(raw){
+    let text=String(raw??'').replace(/\x0crac/g,'\\frac');
+    let repaired=text!==String(raw??'');
+    const fixes=[['\\infy','\\infty'],['\\tims','\\times'],['\\athrm','\\mathrm'],['\\leT','\\le T']];
+    for(const [oldS,newS] of fixes){if(text.includes(oldS)){text=text.split(oldS).join(newS);repaired=true;}}
+    let depth=0,out='';
+    for(let i=0;i<text.length;i++){
+      const ch=text[i];
+      if(ch==='\\'&&i+1<text.length){out+=ch+text[i+1];i++;continue;}
+      if(ch==='{'){depth++;out+=ch;}
+      else if(ch==='}'){if(depth>0){depth--;out+=ch;}else{out+='\\}';repaired=true;}}
+      else out+=ch;
+    }
+    if(depth>0){out+='}'.repeat(depth);repaired=true;}
+    return {text:out,repaired};
   }
   function get(row,path){return path.reduce((o,k)=>o!=null&&Object.prototype.hasOwnProperty.call(o,k)?o[k]:undefined,row);}
   function normalize(item,mapping,source){
@@ -485,8 +512,12 @@
     for(const item of items){const t=topics(item);if(!groups.has(t))groups.set(t,[]);groups.get(t).push(item);}
     const grouped=[...groups].sort((a,b)=>a[0].localeCompare(b[0]));
     const hasTopics=grouped.some(([t])=>t!=='Unclassified');
-    const index=new Map(items.map((p,i)=>[p.id,i+1]));
+    const maxGrp=Math.max(1,...grouped.map(([,ps])=>ps.length));
+    const chartRows=hasTopics?grouped.slice(0,12).map(([t,ps],i)=>{const y=i*18+6,w=Math.max(4,Math.round((ps.length/maxGrp)*200)),lbl=t.length>24?t.slice(0,22)+'…':t;return `<text x="0" y="${y+11}" font-size="11" fill="#162d38" font-family="system-ui,sans-serif">${esc(lbl)}</text><rect x="175" y="${y+2}" width="${w}" height="11" rx="2" fill="#183d49"/><text x="${181+w}" y="${y+11}" font-size="10" fill="#536b75" font-family="system-ui,sans-serif">${ps.length}</text>`;}).join(''):'';
+    const chartSVG=chartRows?`<svg class="topic-chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 ${Math.min(12,grouped.length)*18+10}" role="img" aria-label="Topic distribution">${chartRows}</svg>`:'';
     const solutions=new Set(['Solution','Final answer']);
+    const jumpGrid=items.length?`<section id="quick-index"><h2>Quick-Jump Index</h2><div class="jump-grid">${items.map((p,i)=>{const n=i+1,hasA=p.blocks.some(b=>solutions.has(b.role));return `<a href="#q${n}" title="Problem ${n}${hasA?' (has answer)':''}">${n}</a>`;}).join('')}</div></section>`:'';
+    const index=new Map(items.map((p,i)=>[p.id,i+1]));
     const sourceURL=sourceURLFor(meta.platform,meta.dataset);
     const renderItem=(p,answer)=>{
       const n=index.get(p.id);
@@ -495,8 +526,8 @@
       return `<article id="${answer?'a':'q'}${n}"><h3>${answer?'Answer':'Problem'} ${n}</h3><div class="meta">${esc(p.source.config)} / ${esc(p.source.split)} / row ${esc(p.source.row)}${p.truncated_cells.length?' · Source API marked truncated cells':''} · <a href="${sourceURL}">Dataset</a>${answer?` · <a href="#q${n}">Return to problem</a>`:answerBlocks.length?` · <a href="#a${n}">Reference answer</a>`:''}</div>${chosen.map(b=>blockHTML(b,rich,!answer&&chosen.length===1&&b.role==='Problem')).join('')}</article>`;
     };
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(meta.title)}</title><style>
-    *{box-sizing:border-box}body{margin:0 auto;padding:28px 20px;max-width:850px;color:#162d38;background:#fff;font:17px/1.55 Georgia,serif}a{color:#216b75}h1,h2,h3{line-height:1.2}h1{font-size:2.4em}h2{border-bottom:1px solid #a6b8bd;padding-bottom:8px;margin-top:40px}h3{margin:0 0 6px;font:600 18px system-ui}.meta,small,.block>b{font:12px/1.5 system-ui;color:#536b75}.block{margin:10px 0}.block>b{display:block;font-weight:600}.prose{white-space:pre-wrap;overflow-wrap:anywhere}.prose.formatted{white-space:normal}.prose p{margin:0 0 0.55em}.prose p:last-child{margin-bottom:0}.prose math{font-size:1.05em}.math-display{overflow-x:auto;margin:.6em 0}.prose ul,.prose ol{padding-left:1.5em}.prose blockquote{border-left:2px solid #b7c6cc;padding-left:12px;margin-left:0}.prose code{font:0.85em monospace}.prose table{border-collapse:collapse}.prose td,.prose th{border:1px solid #dce5e7;padding:4px 8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f4f5;padding:10px;font:13px/1.45 monospace;margin:4px 0}img{max-width:100%;max-height:500px;display:block}article{padding:14px 0;border-bottom:1px solid #dce5e7}nav li{margin:5px 0}.cover{padding:35px 0}.warning{color:#845232}.no-print{font:14px system-ui}button{font:inherit;padding:8px 12px} @media print{body{font-size:11pt;max-width:none;padding:0}.no-print{display:none}h2,h3{break-after:avoid}article{break-inside:auto}.block>b{break-after:avoid}.cover{break-after:page}#answers{break-before:page}img{max-height:180mm}pre{font-size:9pt}a{text-decoration:none}}
-    </style></head><body><button class="no-print" onclick="window.print()">Print / Save as PDF</button><header class="cover"><small>SPECIFICATION PROBLEM BOOK · DATASET EDITION</small><h1>${esc(meta.title)}</h1><p>${items.length} problems${hasTopics?' · '+groups.size+' topic groups':''}</p><p><a href="${sourceURL}">${esc(meta.dataset)}</a> · ${esc(meta.config)} · ${esc(meta.splits.join(', '))}</p><p class="warning">${esc(meta.notice)} Source answers are not independently verified. Topic groups reflect selected fields; no inferred curriculum coverage. ${rich?'Mathematics rendered as static MathML; unsupported expressions retain source notation.':'Math markup is retained as source text.'} ${esc(meta.formatWarning||'')} External media may expire.</p><small>Generated ${esc(meta.generatedAt)} · ${meta.acquisition==='imported-file'?'Imported file '+esc(meta.file)+'; source identity unverified':meta.platform==='kaggle'?'Selected file; requested version '+esc(meta.version??'unverified'):'Dataset viewer snapshot; revision not pinned.'}</small></header><nav><h2>Contents</h2><ul>${grouped.map(([t,ps],i)=>`<li><a href="#topic${i}">${esc(!hasTopics?'Problems':t)}</a> (${ps.length})</li>`).join('')}<li><a href="#answers">Reference answers</a></li></ul></nav>${grouped.map(([t,ps],i)=>`<section id="topic${i}"><h2>${esc(!hasTopics?'Problems':t)}</h2>${ps.map(p=>renderItem(p,false)).join('')}</section>`).join('')}<section id="answers"><h2>Reference answers</h2>${items.filter(p=>p.blocks.some(b=>solutions.has(b.role))).map(p=>renderItem(p,true)).join('')||'<p>No reference answers mapped.</p>'}</section></body></html>`;
+    *{box-sizing:border-box}body{margin:0 auto;padding:28px 20px;max-width:850px;color:#162d38;background:#fff;font:17px/1.55 Georgia,serif}a{color:#216b75}h1,h2,h3{line-height:1.2}h1{font-size:2.4em}h2{border-bottom:1px solid #a6b8bd;padding-bottom:8px;margin-top:40px}h3{margin:0 0 6px;font:600 18px system-ui}.meta,small,.block>b{font:12px/1.5 system-ui;color:#536b75}.block{margin:10px 0}.block>b{display:block;font-weight:600}.prose{white-space:pre-wrap;overflow-wrap:anywhere}.prose.formatted{white-space:normal}.prose p{margin:0 0 0.55em}.prose p:last-child{margin-bottom:0}.prose math{font-size:1.05em}.math-display{overflow-x:auto;margin:.6em 0}.prose ul,.prose ol{padding-left:1.5em}.prose blockquote{border-left:2px solid #b7c6cc;padding-left:12px;margin-left:0}.prose code{font:0.85em monospace}.prose table{border-collapse:collapse}.prose td,.prose th{border:1px solid #dce5e7;padding:4px 8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f4f5;padding:10px;font:13px/1.45 monospace;margin:4px 0}img{max-width:100%;max-height:500px;display:block}article{padding:14px 0;border-bottom:1px solid #dce5e7}nav li{margin:5px 0}.cover{padding:35px 0}.topic-chart{max-width:420px;width:100%;height:auto;margin:14px 0 8px}.jump-grid{display:flex;flex-wrap:wrap;gap:5px;font:12px/1 system-ui}.jump-grid a{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:26px;padding:0 5px;border:1px solid #d5e0e4;border-radius:4px;text-decoration:none;color:#162d38;background:#f7f9fa}.warning{color:#845232}.no-print{font:14px system-ui}button{font:inherit;padding:8px 12px}@page{margin:18mm;@bottom-right{content:counter(page);font:9pt system-ui;color:#536b75}}@media print{body{font-size:11pt;max-width:none;padding:0}.no-print{display:none}h2,h3{break-after:avoid}article{break-inside:auto}.block>b{break-after:avoid}.cover{break-after:page}#answers{break-before:page}#quick-index{break-before:page}img{max-height:180mm}pre{font-size:9pt}a{text-decoration:none}}
+    </style></head><body><button class="no-print" onclick="window.print()">Print / Save as PDF</button><header class="cover"><small>SPECIFICATION PROBLEM BOOK · DATASET EDITION</small><h1>${esc(meta.title)}</h1><p>${items.length} problems${hasTopics?' · '+groups.size+' topic groups':''}</p><p><a href="${sourceURL}">${esc(meta.dataset)}</a> · ${esc(meta.config)} · ${esc(meta.splits.join(', '))}</p>${chartSVG}<p class="warning">${esc(meta.notice)} Source answers are not independently verified. Topic groups reflect selected fields; no inferred curriculum coverage. ${rich?'Mathematics rendered as static MathML; unsupported expressions retain source notation.':'Math markup is retained as source text.'} ${esc(meta.formatWarning||'')} External media may expire.</p><small>Generated ${esc(meta.generatedAt)} · ${meta.acquisition==='imported-file'?'Imported file '+esc(meta.file)+'; source identity unverified':meta.platform==='kaggle'?'Selected file; requested version '+esc(meta.version??'unverified'):'Dataset viewer snapshot; revision not pinned.'}</small></header><nav><h2>Contents</h2><ul>${grouped.map(([t,ps],i)=>`<li><a href="#topic${i}">${esc(!hasTopics?'Problems':t)}</a> (${ps.length})</li>`).join('')}<li><a href="#answers">Reference answers</a></li><li><a href="#quick-index">Quick-jump index</a></li></ul></nav>${grouped.map(([t,ps],i)=>`<section id="topic${i}"><h2>${esc(!hasTopics?'Problems':t)}</h2>${ps.map(p=>renderItem(p,false)).join('')}</section>`).join('')}<section id="answers"><h2>Reference answers</h2>${items.filter(p=>p.blocks.some(b=>solutions.has(b.role))).map(p=>renderItem(p,true)).join('')||'<p>No reference answers mapped.</p>'}</section>${jumpGrid}</body></html>`;
   }
   async function collect(request,source,limit,onProgress=()=>{},isCancelled=()=>false){
     const result=[];let total=null,offset=0,partial=false;
@@ -748,6 +779,7 @@
       if(!displayMode&&doubleCommands.length>=2&&!singleCommands&&!/\\(?:begin|end)\b|&|\\\\\s|\\\\\\\\/.test(expression)){
         expression=expression.replace(/\\\\(?=[a-zA-Z{},;:!%])/g,'\\');
       }
+      expression=repairTex(expression).text;
       try{return katex.renderToString(expression,{output:'mathml',displayMode,throwOnError:true,trust:false,strict:'ignore',maxExpand:250,maxSize:20});}
       catch{return fallback();}
     }
@@ -819,5 +851,5 @@
       return md.render(src);
     };
   }
-  return {roles,display,label,fields,suggest,get,normalize,book,collect,preview,FILE_LIMIT,supportedFile,kaggleDownload,readBounded,decodeFile,parseDelimited,sourceURL:sourceURLFor,unwrapFile,collectParquet,makeRichRenderer,isCodeBlock};
+  return {roles,display,label,fields,suggest,repairTex,get,normalize,book,collect,preview,FILE_LIMIT,supportedFile,kaggleDownload,readBounded,decodeFile,parseDelimited,sourceURL:sourceURLFor,unwrapFile,collectParquet,makeRichRenderer,isCodeBlock};
 })());

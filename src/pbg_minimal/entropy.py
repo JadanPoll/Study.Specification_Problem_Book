@@ -5,6 +5,7 @@ and structural math fingerprinting ideas outlined in the project specification.
 """
 from __future__ import annotations
 
+import ast
 import collections
 import math
 import re
@@ -12,6 +13,11 @@ from typing import Any
 
 WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9_'-]{2,}")
 MATH_CMD_RE = re.compile(r"\\[A-Za-z]+")
+NUMBER_RE = re.compile(r"\b\d+(?:\.\d+)?\b")
+PROPER_NOUN_NOISE = frozenset({
+    "alice", "bob", "charlie", "david", "emma", "john", "mary", "michael",
+    "anna", "sophie", "sam", "alex", "tom", "ben", "sarah", "lisa",
+})
 
 BASE_STOP = frozenset({
     "the", "and", "for", "with", "that", "this", "from", "are", "was", "were",
@@ -42,20 +48,81 @@ STRUCTURAL_PATTERNS: dict[str, re.Pattern[str]] = {
 }
 
 
+def normalize_skeleton(text: str) -> str:
+    """Mask numeric literals, display sizing noise, and common character names."""
+    out = re.sub(r"\\(?:left|right|displaystyle)\b", " ", str(text))
+    out = NUMBER_RE.sub(" NUM ", out)
+    return out
+
+
+def ast_fingerprint(code_text: str) -> dict[str, int]:
+    """Return a compact Python AST node histogram if text parses as Python."""
+    src = str(code_text or "").strip()
+    if not src or ("def " not in src and "class " not in src and "return " not in src):
+        return {}
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return {}
+    counts: collections.Counter[str] = collections.Counter()
+    interesting = (
+        ast.For, ast.While, ast.If, ast.ListComp, ast.DictComp, ast.SetComp,
+        ast.FunctionDef, ast.ClassDef, ast.Lambda, ast.Try, ast.RecursionError if hasattr(ast, "RecursionError") else ast.Yield,
+        ast.Call, ast.Subscript, ast.BinOp,
+    )
+    for node in ast.walk(tree):
+        if isinstance(node, interesting):
+            counts["ast:" + type(node).__name__.lower()] += 1
+    return dict(counts)
+
+
+def _max_brace_depth(text: str) -> int:
+    depth = 0
+    best = 0
+    for ch in text:
+        if ch in "{([":
+            depth += 1
+            best = max(best, depth)
+        elif ch in "})]":
+            depth = max(0, depth - 1)
+    return best
+
+
+def estimate_complexity(record: dict[str, Any], concepts: list[str] | None = None) -> float:
+    """Transparent heuristic difficulty score (higher = likely harder).
+
+    Combines expression nesting depth, evidenced concept count, structural
+    math/code atom count, and log solution length. Not a ground-truth grade.
+    """
+    prob = str(record.get("problem") or "")
+    sol = str(record.get("solution") or "")
+    depth = min(_max_brace_depth(prob), 12)
+    struct_count = len(structural_fingerprint(prob))
+    ast_count = len(ast_fingerprint(record.get("code") or sol))
+    concept_count = len(concepts or ())
+    sol_len = math.log1p(len(sol))
+    prob_len = math.log1p(len(prob))
+    score = 0.45 * depth + 0.75 * struct_count + 0.4 * ast_count + 1.1 * concept_count + 0.25 * sol_len + 0.15 * prob_len
+    return round(score, 3)
+
+
 def structural_fingerprint(text: str) -> dict[str, int]:
     """Count domain-relevant structural math and code atoms in a text."""
-    return {name: len(pat.findall(text)) for name, pat in STRUCTURAL_PATTERNS.items() if pat.search(text)}
+    fp = {name: len(pat.findall(text)) for name, pat in STRUCTURAL_PATTERNS.items() if pat.search(text)}
+    fp.update(ast_fingerprint(text))
+    return fp
 
 
 def tokenize_terms(text: str) -> list[str]:
     """Extract normalized prose terms and LaTeX commands (excluding glue words)."""
+    skeleton = normalize_skeleton(text)
     terms: list[str] = []
-    for cmd in MATH_CMD_RE.findall(text):
+    for cmd in MATH_CMD_RE.findall(skeleton):
         if cmd not in {r"\left", r"\right", r"\text", r"\mathrm", r"\mathbf", r"\displaystyle", r"\quad", r"\qquad"}:
             terms.append("tex:" + cmd[1:].lower())
-    for word in WORD_RE.findall(text):
+    for word in WORD_RE.findall(skeleton):
         w = word.lower().strip("'-")
-        if len(w) >= 3 and w not in BASE_STOP and not w.startswith("tex:"):
+        if len(w) >= 3 and w not in BASE_STOP and w not in PROPER_NOUN_NOISE and w != "num" and not w.startswith("tex:"):
             terms.append(w)
     return terms
 
@@ -173,21 +240,26 @@ def select_spanning_curriculum(
     budget: int | None = None,
     concepts_by_index: list[list[str]] | None = None,
     top_terms_per_problem: int = 8,
+    mode: str = "facility_location",
 ) -> dict[str, Any]:
     """Select a greedy submodular minimum spanning curriculum.
 
-    Chooses problems maximizing marginal gain over:
-    1) Unseen concepts (highest weight)
-    2) Unseen structural math/code atoms
-    3) Unseen high-entropy terms
+    Supports two modes:
+    - ``facility_location`` (default): balances cosine representativeness across
+      all problems with rare concept/topic/structural feature coverage.
+    - ``coverage``: pure weighted set cover over features.
     """
     n = len(records)
     if n == 0:
-        return {"budget": 0, "selected_indices": [], "selected_ids": [], "coverage_fraction": 0.0, "steps": []}
+        return {"budget": 0, "mode": mode, "selected_indices": [], "selected_ids": [], "coverage_fraction": 0.0, "steps": []}
 
     target = n if budget is None else max(1, min(budget, n))
     docs = [f"{r.get('problem', '')}\n{r.get('solution', '')}" for r in records]
     _, term_vecs = compute_entropy_weights(docs)
+    combined_vecs = [
+        _combined_vector(tv, structural_fingerprint(doc))
+        for tv, doc in zip(term_vecs, docs)
+    ]
 
     feature_sets: list[set[str]] = []
     universe: dict[str, float] = {}
@@ -219,37 +291,61 @@ def select_spanning_curriculum(
     selected: list[int] = []
     steps: list[dict[str, Any]] = []
 
+    use_fl = mode == "facility_location" and n <= 1200
+    best_sim_to_selected = [0.0] * n
+    sim_cache: dict[tuple[int, int], float] = {}
+
+    def sim(i: int, j: int) -> float:
+        if i == j:
+            return 1.0
+        key = (i, j) if i < j else (j, i)
+        if key not in sim_cache:
+            sim_cache[key] = _cosine(combined_vecs[i], combined_vecs[j])
+        return sim_cache[key]
+
     while remaining and len(selected) < target:
-        best_idx = max(
-            remaining,
-            key=lambda i: (sum(universe[f] for f in feature_sets[i] - covered), -i),
-        )
+        def gain_fn(i: int) -> tuple[float, int]:
+            cov_gain = sum(universe[f] for f in feature_sets[i] - covered)
+            if not use_fl:
+                return (cov_gain, -i)
+            fl_gain = sum(max(0.0, sim(i, j) - best_sim_to_selected[j]) for j in range(n))
+            return (cov_gain + 3.0 * fl_gain, -i)
+
+        best_idx = max(remaining, key=gain_fn)
         new_feats = feature_sets[best_idx] - covered
-        gain = sum(universe[f] for f in new_feats)
-        if gain == 0.0 and selected:
+        cov_gain = sum(universe[f] for f in new_feats)
+        if cov_gain == 0.0 and not use_fl and selected:
             break
         remaining.remove(best_idx)
         selected.append(best_idx)
         covered |= new_feats
+        if use_fl:
+            for j in range(n):
+                s = sim(best_idx, j)
+                if s > best_sim_to_selected[j]:
+                    best_sim_to_selected[j] = s
         cov_weight = sum(universe[f] for f in covered)
         steps.append({
             "step": len(selected),
             "index": best_idx,
             "source_id": records[best_idx].get("source_id", str(best_idx)),
-            "marginal_gain": round(gain, 3),
+            "marginal_gain": round(cov_gain, 3),
             "cumulative_coverage": round(cov_weight / total_weight, 4),
             "new_concepts": sorted(f[8:] for f in new_feats if f.startswith("concept:")),
             "new_topics": sorted(f[6:] for f in new_feats if f.startswith("topic:")),
         })
 
     final_cov = sum(universe[f] for f in covered) / total_weight
+    mean_rep = (sum(best_sim_to_selected) / n) if use_fl else None
     return {
         "total_problems": n,
         "budget": target,
+        "mode": "facility_location" if use_fl else "coverage",
         "selected_count": len(selected),
         "selected_indices": selected,
         "selected_ids": [records[i].get("source_id", str(i)) for i in selected],
         "coverage_fraction": round(final_cov, 4),
+        "mean_representativeness": round(mean_rep, 4) if mean_rep is not None else None,
         "feature_universe_size": len(universe),
         "steps": steps,
     }

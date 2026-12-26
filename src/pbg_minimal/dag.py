@@ -106,15 +106,21 @@ def order_problems_by_dag(
     records: list[dict[str, Any]],
     concepts_by_index: list[list[str]],
     dag: dict[str, Any],
+    complexity_scores: list[float] | None = None,
 ) -> list[int]:
-    """Return problem indices ordered along the DAG bootstrapping sequence."""
+    """Return problem indices ordered along the DAG bootstrapping sequence.
+
+    Within the same DAG layer, optional heuristic complexity scores break ties
+    easy-to-hard.
+    """
     rank = {nid: i for i, nid in enumerate(dag.get("bootstrapping_order") or [])}
     fallback = len(rank) + 1
 
-    def sort_key(idx: int) -> tuple[int, int, str]:
+    def sort_key(idx: int) -> tuple[int, float, int, str]:
         cs = concepts_by_index[idx] if idx < len(concepts_by_index) else []
         best_rank = min((rank.get(c, fallback) for c in cs), default=fallback)
-        return (best_rank, idx, str(records[idx].get("source_id", idx)))
+        comp = complexity_scores[idx] if (complexity_scores and idx < len(complexity_scores)) else 0.0
+        return (best_rank, comp, idx, str(records[idx].get("source_id", idx)))
 
     return sorted(range(len(records)), key=sort_key)
 
