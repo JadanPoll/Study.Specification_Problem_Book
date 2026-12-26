@@ -246,13 +246,17 @@ def _render_book_tex(
     """Render a LaTeX edition with overfull-box guards and margin glossaries."""
     def esc(s: str) -> str:
         import re as _re
-        text = str(s).replace("？", "?")
+        text = str(s).replace("？", "?").replace("Å", r"\text{\AA}")
         text = _re.sub(
             r"\[asy\][\s\S]*?\[/asy\]",
             lambda _m: r"\par{\small\color{gray}[Asymptote diagram omitted in TeX edition; see source dataset.]}\par",
             text,
             flags=_re.I,
         )
+        # Escape lone currency '$' (odd count of unescaped '$') when immediately followed by a digit.
+        unescaped_dollars = list(_re.finditer(r"(?<!\\)\$", text))
+        if len(unescaped_dollars) % 2 == 1:
+            text = _re.sub(r"(?<!\\)\$(?=\d[\d,]*(?:\.\d+)?\b)", r"\\$", text)
         text = _re.sub(r"(?<!\\)&", r"\\&", text)
         text = _re.sub(r"(?<!\\)#", r"\\#", text)
         text = _re.sub(r"(?<!\\)%", r"\\%", text)

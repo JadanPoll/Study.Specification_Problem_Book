@@ -58,6 +58,38 @@ def repair_math_fragment(tex: str) -> tuple[str, list[dict[str, str]]]:
     return out, repairs
 
 
+def _split_top_level(tex: str, sep: str) -> list[str]:
+    """Split TeX string on ``sep`` only when brace depth is zero."""
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    i = 0
+    n = len(tex)
+    m = len(sep)
+    while i < n:
+        ch = tex[i]
+        if ch == "\\" and i + 1 < n:
+            if depth == 0 and tex.startswith(sep, i):
+                parts.append(tex[start:i])
+                i += m
+                start = i
+                continue
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth = max(0, depth - 1)
+        elif depth == 0 and tex.startswith(sep, i):
+            parts.append(tex[start:i])
+            i += m
+            start = i
+            continue
+        i += 1
+    parts.append(tex[start:])
+    return parts
+
+
 def wrap_long_display_math(tex: str, max_line_chars: int = 72) -> tuple[str, bool]:
     """Convert overly wide single-line display equations to multi-line splits."""
     stripped = tex.strip()
@@ -68,28 +100,29 @@ def wrap_long_display_math(tex: str, max_line_chars: int = 72) -> tuple[str, boo
     ):
         return stripped, False
 
-    # Prefer breaking around top-level relation operators.
+    # Prefer breaking around top-level relation operators (brace depth 0 only).
     for op in (" = ", " \\leq ", " \\geq ", " \\le ", " \\ge ", " \\approx ", " \\to ", " \\implies "):
         if op in stripped:
-            parts = stripped.split(op)
+            parts = _split_top_level(stripped, op)
             if len(parts) >= 2:
                 joined = f" \\\\\n  {op.strip()} ".join(p.strip() for p in parts)
                 return f"\\begin{{multline*}}\n  {joined}\n\\end{{multline*}}", True
 
-    # Fallback: break on addition/subtraction if still very long.
+    # Fallback: break on top-level addition only (never inside \frac{...}{...}).
     if " + " in stripped and len(stripped) > max_line_chars + 16:
-        parts = stripped.split(" + ")
-        lines = []
-        cur = parts[0]
-        for p in parts[1:]:
-            if len(cur) + len(p) + 3 > max_line_chars:
-                lines.append(cur.strip())
-                cur = "+ " + p
-            else:
-                cur += " + " + p
-        lines.append(cur.strip())
-        if len(lines) > 1:
-            return "\\begin{multline*}\n  " + " \\\\\n  ".join(lines) + "\n\\end{multline*}", True
+        parts = _split_top_level(stripped, " + ")
+        if len(parts) >= 2:
+            lines = []
+            cur = parts[0]
+            for p in parts[1:]:
+                if len(cur) + len(p) + 3 > max_line_chars:
+                    lines.append(cur.strip())
+                    cur = "+ " + p
+                else:
+                    cur += " + " + p
+            lines.append(cur.strip())
+            if len(lines) > 1:
+                return "\\begin{multline*}\n  " + " \\\\\n  ".join(lines) + "\n\\end{multline*}", True
 
     return stripped, False
 
