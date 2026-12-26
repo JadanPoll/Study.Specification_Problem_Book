@@ -46,7 +46,7 @@ ROLE_ALIASES.update({
 HEURISTIC_FIELDS: dict[str, tuple[str, ...]] = {
     "Problem": (
         "question", "problem", "prompt", "instruction", "query",
-        "problem_statement", "question_text", "task", "input", "text",
+        "problem_statement", "question_text", "problem_text", "task", "input", "text",
     ),
     "Solution": (
         "solution", "reference_solution", "reference_implementation",
@@ -55,7 +55,7 @@ HEURISTIC_FIELDS: dict[str, tuple[str, ...]] = {
     ),
     "Final answer": (
         "answer", "answers", "final_answer", "target", "correct_answer",
-        "answer_key", "label", "answer_idx",
+        "answer_key", "answer_latex", "answer_number", "label", "answer_idx",
     ),
     "Tests": ("tests", "test", "test_list", "assertions", "unit_tests"),
     "Topic": (
@@ -64,7 +64,7 @@ HEURISTIC_FIELDS: dict[str, tuple[str, ...]] = {
     ),
     "Difficulty": ("difficulty", "level", "grade", "tier"),
     "Supporting material": ("support", "context", "passage", "hints", "hint", "lecture"),
-    "Source ID": ("id", "task_id", "problem_id", "question_id", "uid", "unique_id", "source_id", "index"),
+    "Source ID": ("id", "task_id", "problem_id", "problemid", "question_id", "uid", "unique_id", "source_id", "index"),
     "Choices": ("choices", "options", "answer_choices", "candidates"),
     "Code": ("code", "starter_code", "reference_code"),
     "Asset": ("picture", "image", "diagram", "asset", "assets"),
