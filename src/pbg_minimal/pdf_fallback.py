@@ -1,9 +1,15 @@
 """Quiet editorial ReportLab PDF renderer (raw-LaTeX fallback).
 
 Used automatically by ``cli.py`` when neither ``tectonic`` nor ``pdflatex`` is
-installed, so the compiler always produces a usable, navigable PDF rather than
-doing nothing. Raw LaTeX notation is preserved verbatim and disclosed clearly
-on the cover page.
+installed, so the compiler always produces a usable, spatially navigable PDF
+rather than doing nothing. Features:
+
+- Native PDF sidebar outline / bookmarks (sections + individual problems)
+- Section-aware running headers and page numbers
+- Clickable Topic x Difficulty / Complexity Matrix right after the cover
+- Compact Final Answer Key strip before full worked Reference Answers
+- Wrapped monospace code/tests blocks with explicit print truncation notes
+- Bidirectional Problem <-> Answer links and Concept Index
 """
 from __future__ import annotations
 
@@ -57,6 +63,49 @@ def _wrap_code(text: str, width: int = 90, max_lines: int | None = None) -> str:
     return "\n".join(out)
 
 
+def _difficulty_bucket(rec: dict[str, Any], comp: float | None, low_t: float, high_t: float) -> str:
+    """Assign a transparent Easy / Medium / Hard bucket using source difficulty or heuristic complexity."""
+    raw = str(rec.get("difficulty") or "").strip().lower()
+    if raw:
+        m = re.search(r"(\d+)", raw)
+        if m:
+            lvl = int(m.group(1))
+            if lvl <= 2:
+                return "Easy"
+            if lvl == 3:
+                return "Medium"
+            return "Hard"
+        if any(w in raw for w in ("easy", "intro", "basic", "elem")):
+            return "Easy"
+        if any(w in raw for w in ("hard", "adv", "expert", "olymp")):
+            return "Hard"
+        if "med" in raw or "inter" in raw:
+            return "Medium"
+    if comp is None:
+        return "Medium"
+    if comp <= low_t:
+        return "Easy"
+    if comp >= high_t:
+        return "Hard"
+    return "Medium"
+
+
+def _short_answer_preview(rec: dict[str, Any], max_len: int = 44) -> str:
+    """Return a concise single-line final answer for the compact Answer Key."""
+    ans = str(rec.get("answer") or "").strip()
+    if ans:
+        # GSM8K-style "#### 42" trailer wins as compact answer.
+        if "####" in ans:
+            ans = ans.split("####")[-1].strip()
+        ans = " ".join(ans.split())
+        return ans if len(ans) <= max_len else ans[: max_len - 1] + "…"
+    if rec.get("code"):
+        return "[reference code]"
+    if rec.get("solution"):
+        return "[worked solution]"
+    return "—"
+
+
 def render_pdf(
     out_path: str | pathlib.Path,
     meta: dict[str, Any],
@@ -67,22 +116,21 @@ def render_pdf(
     complexity_scores: list[float] | None = None,
     audit_report: dict[str, Any] | None = None,
 ) -> str:
-    """Render a navigable problem book PDF using ReportLab.
-
-    Returns a short status string. If ReportLab is not installed, returns an
-    actionable install prompt instead of failing silently.
-    """
+    """Render a spatially navigable problem book PDF using ReportLab."""
     try:
         from reportlab.lib import colors
         from reportlab.lib.pagesizes import letter
         from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
         from reportlab.lib.units import inch
         from reportlab.platypus import (
+            BaseDocTemplate,
+            Flowable,
+            Frame,
             HRFlowable,
             PageBreak,
+            PageTemplate,
             Paragraph,
             Preformatted,
-            SimpleDocTemplate,
             Spacer,
             Table,
             TableStyle,
@@ -92,6 +140,29 @@ def render_pdf(
             "skipped: neither tectonic/pdflatex nor reportlab installed "
             "(install with: pip install -r requirements.txt)"
         )
+
+    section_state = {"name": "Overview"}
+
+    class _OutlineBookmark(Flowable):
+        """Zero-height flowable that registers a native PDF sidebar bookmark."""
+
+        def __init__(self, key: str, label: str, level: int = 0, section: str | None = None) -> None:
+            super().__init__()
+            self.key = key
+            self.label = label
+            self.level = level
+            self.section = section
+            self.width = 0
+            self.height = 0
+
+        def wrap(self, availWidth: float, availHeight: float) -> tuple[float, float]:
+            return (0, 0)
+
+        def draw(self) -> None:
+            if self.section:
+                section_state["name"] = self.section
+            self.canv.bookmarkPage(self.key)
+            self.canv.addOutlineEntry(self.label, self.key, level=self.level, closed=(self.level == 0))
 
     out_file = pathlib.Path(out_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
@@ -109,19 +180,30 @@ def render_pdf(
     st_title = ParagraphStyle("BookTitle", parent=base["Title"], fontName="Times-Bold", fontSize=26, leading=30, textColor=ink, alignment=0, spaceAfter=10)
     st_sub = ParagraphStyle("Sub", parent=base["Normal"], fontName="Times-Roman", fontSize=12.5, leading=17, textColor=colors.HexColor("#2c4652"), spaceAfter=12)
     st_note = ParagraphStyle("Note", parent=base["Normal"], fontName="Helvetica", fontSize=8.5, leading=12.5, textColor=warn, spaceBefore=10, spaceAfter=10)
-    st_h2 = ParagraphStyle("H2", parent=base["Heading2"], fontName="Times-Bold", fontSize=16, leading=20, textColor=accent, spaceBefore=12, spaceAfter=6, keepWithNext=True)
+    st_h2 = ParagraphStyle("H2", parent=base["Heading2"], fontName="Times-Bold", fontSize=16, leading=20, textColor=accent, spaceBefore=10, spaceAfter=6, keepWithNext=True)
     st_h3 = ParagraphStyle("H3", parent=base["Heading3"], fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=ink, spaceBefore=10, spaceAfter=2, keepWithNext=True)
     st_meta = ParagraphStyle("Meta", parent=base["Normal"], fontName="Helvetica", fontSize=8, leading=11, textColor=muted, spaceAfter=5, keepWithNext=True)
     st_body = ParagraphStyle("Body", parent=base["Normal"], fontName="Times-Roman", fontSize=10, leading=14, textColor=ink, spaceAfter=5)
     st_label = ParagraphStyle("Label", parent=base["Normal"], fontName="Helvetica-Bold", fontSize=7.5, leading=10, textColor=muted, spaceBefore=4, spaceAfter=2, keepWithNext=True)
     st_code = ParagraphStyle("Code", parent=base["Code"], fontName="Courier", fontSize=7.8, leading=10.5, textColor=ink, backColor=paper, borderColor=rule, borderWidth=0.5, borderPadding=6, leftIndent=0, rightIndent=0, spaceAfter=6)
     st_toc = ParagraphStyle("TOC", parent=base["Normal"], fontName="Helvetica", fontSize=10, leading=16, textColor=link_col)
+    st_cell = ParagraphStyle("Cell", parent=base["Normal"], fontName="Helvetica", fontSize=8.2, leading=11, textColor=ink)
     st_idx = ParagraphStyle("Idx", parent=base["Normal"], fontName="Helvetica", fontSize=9, leading=13, textColor=ink, spaceAfter=3)
 
     title = str(meta.get("title", "Specification Problem Book"))
     dataset = str(meta.get("dataset", "dataset"))
     core_set = set(curriculum.get("selected_indices") or [])
     inverted_index: dict[str, list[int]] = collections.defaultdict(list)
+
+    # Precompute complexity terciles for Topic x Difficulty matrix.
+    sorted_comp = sorted(complexity_scores) if complexity_scores else []
+    if len(sorted_comp) >= 3:
+        low_t = sorted_comp[len(sorted_comp) // 3]
+        high_t = sorted_comp[(2 * len(sorted_comp)) // 3]
+    elif sorted_comp:
+        low_t, high_t = sorted_comp[0], sorted_comp[-1]
+    else:
+        low_t, high_t = 0.0, 0.0
 
     def draw_chrome(canvas: Any, doc: Any) -> None:
         if doc.page == 1:
@@ -136,14 +218,15 @@ def render_pdf(
         canvas.line(0.75 * inch, letter[1] - 0.58 * inch, letter[0] - 0.75 * inch, letter[1] - 0.58 * inch)
         canvas.setFont("Helvetica", 7.5)
         canvas.setFillColor(muted)
-        short_title = title if len(title) <= 68 else title[:65] + "..."
-        canvas.drawString(0.75 * inch, letter[1] - 0.48 * inch, short_title)
+        short_title = title if len(title) <= 50 else title[:47] + "..."
+        canvas.drawString(0.75 * inch, letter[1] - 0.48 * inch, f"{short_title}  ·  {section_state['name']}")
         canvas.drawRightString(letter[0] - 0.75 * inch, 0.48 * inch, f"Page {doc.page}")
         canvas.restoreState()
 
     story: list[Any] = []
 
     # --- Cover Page ---
+    story.append(_OutlineBookmark("bm_cover", "Cover", level=0, section="Cover"))
     story.append(Spacer(1, 0.65 * inch))
     story.append(Paragraph("SPECIFICATION PROBLEM BOOK  ·  RAW-TEX REPORTLAB EDITION", st_eyebrow))
     story.append(Paragraph(_xml_esc(title), st_title))
@@ -159,7 +242,7 @@ def render_pdf(
         ["Spanning Core", f"{curriculum.get('selected_count', 0)} ({curriculum.get('mode', 'coverage')})"],
         ["F_Latex Audit", f"{(audit_report or {}).get('total_math_expressions', 0)} math exprs · {(audit_report or {}).get('finding_count', 0)} flagged"],
     ]
-    tbl = Table(stat_rows, colWidths=[1.6 * inch, 4.9 * inch])
+    tbl = Table(stat_rows, colWidths=[1.6 * inch, 5.4 * inch])
     tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, -1), paper),
         ("TEXTCOLOR", (0, 0), (0, -1), accent),
@@ -181,15 +264,69 @@ def render_pdf(
         "recompile book.tex.",
         st_note,
     ))
-    story.append(Spacer(1, 0.35 * inch))
+    story.append(Spacer(1, 0.30 * inch))
     story.append(HRFlowable(width="100%", thickness=0.6, color=rule, spaceAfter=12))
     story.append(Paragraph("Contents", st_h2))
-    story.append(Paragraph('<a href="#problems" color="#216b75">1. Problems (Bootstrapping Order)</a>', st_toc))
-    story.append(Paragraph('<a href="#answers" color="#216b75">2. Reference Answers &amp; Code</a>', st_toc))
-    story.append(Paragraph('<a href="#concept_index" color="#216b75">3. Concept Index</a>', st_toc))
+    story.append(Paragraph('<a href="#matrix" color="#216b75">1. Topic × Difficulty Matrix</a>', st_toc))
+    story.append(Paragraph('<a href="#problems" color="#216b75">2. Problems (Bootstrapping Order)</a>', st_toc))
+    story.append(Paragraph('<a href="#answer_key" color="#216b75">3. Compact Final Answer Key</a>', st_toc))
+    story.append(Paragraph('<a href="#answers" color="#216b75">4. Reference Answers &amp; Code</a>', st_toc))
+    story.append(Paragraph('<a href="#concept_index" color="#216b75">5. Concept Index</a>', st_toc))
+    story.append(PageBreak())
+
+    # --- Precompute Matrix Data ---
+    matrix: dict[str, dict[str, list[int]]] = collections.defaultdict(lambda: {"Easy": [], "Medium": [], "Hard": []})
+    for pos, idx in enumerate(reading_order, start=1):
+        rec = records[idx]
+        topic = str(rec.get("topic") or "General").strip() or "General"
+        comp = complexity_scores[idx] if (complexity_scores and idx < len(complexity_scores)) else None
+        bucket = _difficulty_bucket(rec, comp, low_t, high_t)
+        matrix[topic][bucket].append(pos)
+
+    # --- Topic × Difficulty Matrix Page ---
+    story.append(_OutlineBookmark("bm_matrix", "Topic × Difficulty Matrix", level=0, section="Topic Matrix"))
+    story.append(Paragraph('<a name="matrix"/>Topic × Difficulty Matrix', st_h2))
+    story.append(HRFlowable(width="100%", thickness=0.8, color=accent, spaceAfter=8))
+    story.append(Paragraph(
+        "Click any problem number below to jump straight to that pocket. Buckets use source difficulty "
+        "labels when supplied, otherwise heuristic complexity terciles.",
+        st_meta,
+    ))
+    story.append(Spacer(1, 0.08 * inch))
+
+    mat_rows: list[list[Any]] = [[
+        Paragraph("<b>Topic</b>", st_cell),
+        Paragraph("<b>Easy</b>", st_cell),
+        Paragraph("<b>Medium</b>", st_cell),
+        Paragraph("<b>Hard</b>", st_cell),
+    ]]
+    for topic in sorted(matrix, key=str.casefold):
+        row_cells: list[Any] = [Paragraph(_xml_esc(topic), st_cell)]
+        for bucket in ("Easy", "Medium", "Hard"):
+            nums = matrix[topic][bucket]
+            if nums:
+                links = ", ".join(f'<a href="#q{n}" color="#216b75">{n}</a>' for n in nums[:18])
+                if len(nums) > 18:
+                    links += f" (+{len(nums) - 18})"
+                row_cells.append(Paragraph(links, st_cell))
+            else:
+                row_cells.append(Paragraph('<font color="#9aaab0">—</font>', st_cell))
+        mat_rows.append(row_cells)
+
+    mtbl = Table(mat_rows, colWidths=[2.35 * inch, 1.55 * inch, 1.55 * inch, 1.55 * inch], repeatRows=1)
+    mtbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), paper),
+        ("GRID", (0, 0), (-1, -1), 0.5, rule),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story.append(mtbl)
     story.append(PageBreak())
 
     # --- Problems ---
+    story.append(_OutlineBookmark("bm_problems", "Problems", level=0, section="Problems"))
     story.append(Paragraph('<a name="problems"/>Problems', st_h2))
     story.append(HRFlowable(width="100%", thickness=0.8, color=accent, spaceAfter=10))
 
@@ -202,6 +339,7 @@ def render_pdf(
             for ck in concepts_by_index[idx]:
                 inverted_index[ck].append(pos)
 
+        story.append(_OutlineBookmark(f"bm_q{pos}", f"Problem {pos} ({pid})", level=1, section="Problems"))
         badge = '  <font size="7.5" color="#183d49">[SPANNING CORE]</font>' if idx in core_set else ""
         story.append(Paragraph(
             f'<a name="q{pos}"/>Problem {pos}  '
@@ -222,7 +360,7 @@ def render_pdf(
 
         raw_prob = str(rec.get("problem") or "")
         if _looks_like_code(raw_prob):
-            story.append(Preformatted(raw_prob.rstrip(), st_code))
+            story.append(Preformatted(_wrap_code(raw_prob.rstrip()), st_code))
         else:
             story.append(Paragraph(_prose_markup(raw_prob), st_body))
 
@@ -245,8 +383,47 @@ def render_pdf(
 
         story.append(HRFlowable(width="100%", thickness=0.4, color=rule, spaceBefore=4, spaceAfter=6))
 
+    # --- Compact Final Answer Key ---
+    story.append(PageBreak())
+    story.append(_OutlineBookmark("bm_answer_key", "Final Answer Key", level=0, section="Answer Key"))
+    story.append(Paragraph('<a name="answer_key"/>Compact Final Answer Key', st_h2))
+    story.append(HRFlowable(width="100%", thickness=0.8, color=accent, spaceAfter=8))
+    story.append(Paragraph(
+        "Check final answers here without spoiling worked derivations. Click any number to open the full solution.",
+        st_meta,
+    ))
+    story.append(Spacer(1, 0.08 * inch))
+
+    if not answer_entries:
+        story.append(Paragraph("No reference answers mapped.", st_body))
+    else:
+        key_rows: list[list[Any]] = []
+        cols = 2
+        items_cells = [
+            Paragraph(
+                f'<b><a href="#a{pos}" color="#216b75">{pos}.</a></b>  {_xml_esc(_short_answer_preview(rec))}',
+                st_cell,
+            )
+            for pos, _, rec in answer_entries
+        ]
+        while len(items_cells) % cols:
+            items_cells.append(Paragraph("", st_cell))
+        for i in range(0, len(items_cells), cols):
+            key_rows.append(items_cells[i : i + cols])
+        ktbl = Table(key_rows, colWidths=[3.5 * inch, 3.5 * inch])
+        ktbl.setStyle(TableStyle([
+            ("GRID", (0, 0), (-1, -1), 0.4, rule),
+            ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 7),
+        ]))
+        story.append(ktbl)
+
     # --- Reference Answers ---
     story.append(PageBreak())
+    story.append(_OutlineBookmark("bm_answers", "Reference Answers", level=0, section="Reference Answers"))
     story.append(Paragraph('<a name="answers"/>Reference Answers', st_h2))
     story.append(HRFlowable(width="100%", thickness=0.8, color=accent, spaceAfter=10))
 
@@ -275,6 +452,7 @@ def render_pdf(
 
     # --- Concept Index ---
     story.append(PageBreak())
+    story.append(_OutlineBookmark("bm_index", "Concept Index", level=0, section="Concept Index"))
     story.append(Paragraph('<a name="concept_index"/>Concept Index', st_h2))
     story.append(HRFlowable(width="100%", thickness=0.8, color=accent, spaceAfter=10))
     if not inverted_index:
@@ -284,7 +462,18 @@ def render_pdf(
             links = ", ".join(f'<a href="#q{p}" color="#216b75">{p}</a>' for p in inverted_index[ck])
             story.append(Paragraph(f"<b>{_xml_esc(ck)}</b> — {links}", st_idx))
 
-    doc = SimpleDocTemplate(
+    frame = Frame(
+        0.75 * inch,
+        0.72 * inch,
+        letter[0] - 1.5 * inch,
+        letter[1] - 1.5 * inch,
+        leftPadding=0,
+        rightPadding=0,
+        topPadding=0,
+        bottomPadding=0,
+        id="main",
+    )
+    doc = BaseDocTemplate(
         str(out_file),
         pagesize=letter,
         leftMargin=0.75 * inch,
@@ -294,5 +483,6 @@ def render_pdf(
         title=title,
         author="Specification Problem Book Compiler",
     )
-    doc.build(story, onFirstPage=draw_chrome, onLaterPages=draw_chrome)
+    doc.addPageTemplates([PageTemplate(id="book", frames=[frame], onPageEnd=draw_chrome)])
+    doc.build(story)
     return "compiled-reportlab-raw-tex (install tectonic or pdflatex for typeset TeX math)"
