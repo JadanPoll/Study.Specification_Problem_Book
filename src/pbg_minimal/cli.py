@@ -59,11 +59,11 @@ def _extract_concepts_by_index(
     for rec in records:
         ir = lift({"problem": rec.get("problem", ""), "solution": rec.get("solution", "")})
         keys = set(strong(ir))
-        # Programming prompts routinely say "Write a function to...", which is
-        # not the mathematical concept Algebra > Functions.
+        # Programming prompts routinely say "function" or contain "def ", which
+        # is not the mathematical concept Algebra > Functions.
         if (rec.get("code") or rec.get("tests")) and "functions" in keys:
             prob_low = str(rec.get("problem") or "").casefold()
-            if "write a function" in prob_low or "write a python function" in prob_low:
+            if "write a function" in prob_low or "write a python function" in prob_low or "def " in prob_low:
                 keys.discard("functions")
         topic = str(rec.get("topic") or "").strip()
         if topic:
@@ -75,6 +75,11 @@ def _extract_concepts_by_index(
                 keys.add(pid)
         out.append(sorted(keys))
     return out
+
+
+def _looks_like_code(text: str) -> bool:
+    s = str(text or "")
+    return ("\n" in s) and ("def " in s or "return " in s or "class " in s or "import " in s)
 
 
 def _render_book_html(
@@ -109,13 +114,22 @@ def _render_book_html(
         if concepts_by_index and idx < len(concepts_by_index):
             for c_key in concepts_by_index[idx]:
                 inverted_index[c_key].append(pos)
-        prob_html = html.escape(rec.get("problem", "")).replace("\n", "<br>")
+        raw_prob = rec.get("problem", "")
+        prob_html = (
+            f'<pre class="code-block">{html.escape(raw_prob)}</pre>'
+            if _looks_like_code(raw_prob)
+            else f'<div class="body">{html.escape(raw_prob).replace(chr(10), "<br>")}</div>'
+        )
         extra_prob_parts = []
         if rec.get("support"):
             extra_prob_parts.append(f'<div class="meta-block"><strong>Support:</strong> {html.escape(rec["support"]).replace(chr(10), "<br>")}</div>')
         if rec.get("choices"):
-            choices_txt = "\n".join(str(c) for c in rec["choices"])
-            extra_prob_parts.append(f'<pre class="code-block">{html.escape(choices_txt)}</pre>')
+            lines = [ln for c in rec["choices"] for ln in str(c).splitlines() if ln.strip()]
+            labeled = "\n".join(
+                f"{chr(65 + i)}. {ln}" if i < 26 else f"{i + 1}. {ln}"
+                for i, ln in enumerate(lines)
+            )
+            extra_prob_parts.append(f'<div class="block-label">Choices</div><pre class="code-block">{html.escape(labeled)}</pre>')
         if rec.get("tests"):
             tests_txt = "\n".join(str(t) for t in rec["tests"])
             extra_prob_parts.append(f'<div class="block-label">Tests</div><pre class="code-block">{html.escape(tests_txt)}</pre>')
@@ -124,14 +138,19 @@ def _render_book_html(
             f'<div class="problem-main">'
             f'<h3>Problem {pos} <span class="pid">({html.escape(pid)})</span> {badge}</h3>'
             f'<div class="meta">Source row {rec.get("provenance", {}).get("row", idx)}{topic_line}{comp_meta}{ans_link}</div>'
-            f'<div class="body">{prob_html}</div>'
+            f'{prob_html}'
             f'{"".join(extra_prob_parts)}'
             f'</div>'
             f'<div class="problem-margin">{notes}</div>'
             f'</article>'
         )
         if has_ans:
-            sol_html = html.escape(rec.get("solution", "")).replace("\n", "<br>") if rec.get("solution") else ""
+            raw_sol = rec.get("solution", "")
+            sol_block = (
+                f'<pre class="code-block">{html.escape(raw_sol)}</pre>'
+                if raw_sol and _looks_like_code(raw_sol)
+                else (f"<div class='body'>{html.escape(raw_sol).replace(chr(10), '<br>')}</div>" if raw_sol else "")
+            )
             code_html = (
                 f'<div class="block-label">Reference Code</div><pre class="code-block">{html.escape(rec["code"])}</pre>'
                 if rec.get("code") else ""
@@ -141,7 +160,7 @@ def _render_book_html(
                 f'<article id="a{pos}" class="answer-row">'
                 f'<h3>Answer {pos} <span class="pid">({html.escape(pid)})</span></h3>'
                 f'<div class="meta"><a href="#q{pos}">Return to problem</a></div>'
-                f'{fin_html}{f"<div class={chr(39)}body{chr(39)}>{sol_html}</div>" if sol_html else ""}{code_html}</article>'
+                f'{fin_html}{sol_block}{code_html}</article>'
             )
 
     index_items = []

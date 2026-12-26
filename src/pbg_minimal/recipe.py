@@ -51,7 +51,7 @@ HEURISTIC_FIELDS: dict[str, tuple[str, ...]] = {
     "Solution": (
         "solution", "reference_solution", "reference_implementation",
         "canonical_solution", "explanation", "rationale", "worked_solution",
-        "completion", "response", "output",
+        "completion", "response", "output", "cot_content",
     ),
     "Final answer": (
         "answer", "answers", "final_answer", "target", "correct_answer",
@@ -64,7 +64,7 @@ HEURISTIC_FIELDS: dict[str, tuple[str, ...]] = {
     ),
     "Difficulty": ("difficulty", "level", "grade", "tier"),
     "Supporting material": ("support", "context", "passage", "hints", "hint"),
-    "Source ID": ("id", "task_id", "problem_id", "question_id", "uid", "source_id", "index"),
+    "Source ID": ("id", "task_id", "problem_id", "question_id", "uid", "unique_id", "source_id", "index"),
     "Choices": ("choices", "options", "answer_choices", "candidates"),
     "Code": ("code", "starter_code", "reference_code"),
     "Asset": ("picture", "image", "diagram", "asset", "assets"),
@@ -162,6 +162,8 @@ def _stringify(val: Any) -> str:
         return val
     if isinstance(val, (int, float, bool)):
         return str(val)
+    if isinstance(val, list) and all(isinstance(x, (str, int, float, bool)) for x in val):
+        return "\n".join(str(x) for x in val)
     return json.dumps(val, ensure_ascii=False)
 
 
